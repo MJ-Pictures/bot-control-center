@@ -25,7 +25,7 @@ Jede Funktion lässt sich als Modul unter Administration → Integrationen einze
 ### Discord
 
 - **Freischaltung neuer Mitglieder:** Regelannahme, Vergabe der Freischaltrolle und optional eine Schreibsperre für die ersten Minuten.
-- **Moderation:** Spam-Schutz, Link-Filter mit Freigabeliste, Eskalationsstufen, Sanktionen und Userhistorie.
+- **Moderation:** Spam-Schutz, Link-Filter mit Freigabeliste (Datumsangaben, Zahlen und Versionsnummern zählen nicht als Link), Eskalationsstufen, Sanktionen und Userhistorie.
 - **Meldesystem:** „Nachricht melden“, „User melden“, `/melden` und Melde-Knopf, Bearbeitung durch das Team.
 - **Notfallmodus:** stufenweise Einschränkung des Servers auf Knopfdruck.
 - **Kanalzeiten:** Kanäle nach Zeitplan öffnen und schließen, auch mit Wartungsmodus.

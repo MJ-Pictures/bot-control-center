@@ -10,6 +10,7 @@ const { compile: compileWordFilter, match: matchWordFilter } = require("/shared/
 const { applySecretFiles, describeSecretSources, DISCORD_SECRETS } = require("/shared/secret-env");
 const installationKit = require("/shared/installation-profile");
 const textPackKit = require("/shared/text-pack");
+const { extractUrls: extractSharedUrls } = require("/shared/link-detect");
 // Secrets bevorzugt aus Dateien (NAME_FILE, z. B. /run/secrets/…), sonst aus der Umgebung. Muss vor den Konstanten stehen.
 const SECRET_SOURCES = applySecretFiles(DISCORD_SECRETS, { log: msg => console.warn(msg) });
 const { createEngine: createLevelEngine, validateRanks: validateRanksForBackup } = require("./levelsystem");
@@ -705,16 +706,26 @@ function normalizeLinkPolicy(raw={}){
     allowedLinks:[...new Set(normalizeStringList(raw.allowedLinks||defaults.allowedLinks,500).map(normalizeAllowedLink).filter(Boolean))]
   };
 }
+// 9.29.3: dieselbe Erkennung wie im Twitch-Chat (shared/link-detect.js). Die alte
+// eigene Regex wertete jede Folge "a.b" als Link; "01.01.2027" wurde dabei von
+// new URL() als IPv4-Adresse 1.1.7.235 gelesen und als Link gelöscht.
+// Discord-Schreibweisen: [Text](https://…), <https://…>, ||Spoiler||, **fett**.
+function trimDiscordLinkTail(value){
+  let raw=String(value||"");
+  const cut=raw.search(/[<>()\[\]|*~`"']/);
+  if(cut>=0)raw=raw.slice(0,cut);
+  return raw.replace(/[,.;:!?_]+$/g,"");
+}
 function extractLinksFromMessage(content){
   const text=String(content||""),found=[];
-  const re=/(?:https?:\/\/|www\.)[^\s<>()]+|(?:\b[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?)+)(?:\/[^\s<>()]*)?/giu;
-  for(const match of text.matchAll(re)){
-    let raw=String(match[0]||"").replace(/[),.;!?]+$/g,"");
-    if(!raw)continue;
+  for(const match of extractSharedUrls(text)){
+    let raw=trimDiscordLinkTail(match);
+    if(!raw||/^(?:https?:\/\/|www\.)?$/i.test(raw))continue;
+    const original=raw;
     if(!/^[a-z][a-z0-9+.-]*:\/\//i.test(raw))raw=`https://${raw}`;
     try{
       const u=new URL(raw),host=stripWww(u.hostname),path=(u.pathname||"/").replace(/\/+$/,"")||"/";
-      found.push({raw:match[0],host,path,normalized:`${host}${path}`});
+      found.push({raw:original,host,path,normalized:`${host}${path}`});
     }catch{}
   }
   return found;

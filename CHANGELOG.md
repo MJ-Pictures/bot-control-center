@@ -2,6 +2,14 @@
 
 Dieses Dokument wird aus `public/changelog.json` erzeugt, dem Protokoll, das auch die Oberfläche anzeigt. Die neueste Version steht oben.
 
+## 9.29.3 – 2026-11-30
+
+**Discord: Datum und Zahlen lösen keinen Link-Filter mehr aus**
+
+- Korrektur: Die Link-Whitelist in Discord wertete jede Folge mit Punkt als Link. Ein Datum wie „01.01.2027“ wurde dabei als Adresse 1.1.7.235 gelesen und gelöscht; ebenso Versionsnummern („9.29.2“), Dezimalzahlen („1.5“) oder Sätze ohne Leerzeichen nach dem Punkt („toll.Und“, „z.B.das“).
+- Discord nutzt jetzt dieselbe Link-Erkennung wie der Twitch-Chat: Links mit http://, https:// oder www. zählen immer, Adressen ohne diese Anfänge nur mit echter Domain-Endung. Reine Zahlenfolgen zählen nicht mehr als Link, auch reine IP-Adressen ohne http:// nicht.
+- Discord-Schreibweisen werden sauber gelesen: maskierte Links [Text](https://…), <https://…>, Spoiler und Fettschrift. Die Whitelist (erlaubte Domains samt Unterdomains, erlaubte spezifische Links) gilt unverändert; „Protokoll & Test“ prüft mit derselben Erkennung.
+
 ## 9.29.2 – 2026-11-26
 
 **Chat-Overlay: Gesamtgröße, Schrift und Grafiken einstellbar**

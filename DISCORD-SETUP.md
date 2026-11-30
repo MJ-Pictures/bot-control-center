@@ -146,6 +146,8 @@ Links sind grundsätzlich nicht erlaubt, außer sie stehen auf der Whitelist:
 - **Erlaubte Domains**, z. B. `example.org`: gilt für alle Pfade und Unterdomains.
 - **Erlaubte spezifische Links**, z. B. `twitch.tv/deinkanal`: nur dieser Host mit diesem Pfad; Query-Parameter und Anker werden ignoriert.
 
+Als Link zählt, was mit `http://`, `https://` oder `www.` beginnt, sowie Adressen mit echter Domain-Endung (z. B. `beispiel.de`). Datumsangaben, Uhrzeiten, Versionsnummern und Dezimalzahlen sind keine Links; die Erkennung ist dieselbe wie im Twitch-Chat.
+
 Administrator- und Moderatorrolle sind automatisch ausgenommen. Die normalen Regeln gelten nur für Wörter und Phrasen.
 
 ### Eskalation
