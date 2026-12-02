@@ -1825,6 +1825,10 @@ const BACKUP_SECTIONS = {
   discordSocial: {
     label:"Discord · Social Media",
     discord:true
+  },
+  discordCounting: { // 9.30.1
+    label:"Discord · Zählspiel",
+    discord:true
   }
 };
 
@@ -1942,6 +1946,9 @@ function backupSummary(payload) {
         detail=`3 Notfallstufen · aktiver Zustand und Rechte-Snapshots ausgeschlossen`;
       }else if(key==="discordLogs"){
         detail=`${Object.keys(data.discordLogs?.config?.events||{}).length} Log-Ereignisse`;
+      }else if(key==="discordCounting"){
+        const cs=data.discordCounting?.state||{};
+        detail=`Einstellungen, Stand ${Number(cs.current)||0}, Rekord ${Number(cs.record)||0} · beim Wiederherstellen bleibt ein höherer laufender Stand erhalten`;
       }else if(key==="discordSocial"){
         detail=`Social-Konfiguration und ${Array.isArray(data.discordSocial?.history?.items)?data.discordSocial.history.items.length:0} Verlaufseinträge · Tokens ausgeschlossen`;
       }
@@ -1950,7 +1957,7 @@ function backupSummary(payload) {
   };
 }
 
-async function restoreBackup(payload, include, actor) {
+async function restoreBackup(payload, include, actor, out={}) {
   const available=validateBackupPayload(payload);
   const selected=normalizeBackupInclude(include).filter(key=>available.includes(key));
   if(!selected.length){
@@ -2097,6 +2104,7 @@ async function restoreBackup(payload, include, actor) {
       body:JSON.stringify({data:discordData,include:discordSelected,dryRun:false})
     });
     for(const key of (result.body?.restored||discordSelected))if(!restored.includes(key))restored.push(key);
+    if(Array.isArray(result.body?.warnings))out.warnings=result.body.warnings.map(w=>String(w).slice(0,300)).slice(0,10); // 9.30.1
   }
 
   audit(actor,"backup.restored",{
@@ -4708,8 +4716,8 @@ const server = http.createServer(async (req, res) => {
       const body=await readBody(req,BACKUP_BODY_LIMIT);
 
       try{
-        const restored=await restoreBackup(body.backup,body.include,me.login);
-        return json(res,200,{ok:true,restored});
+        const out={},restored=await restoreBackup(body.backup,body.include,me.login,out);
+        return json(res,200,{ok:true,restored,warnings:out.warnings||[]});
       }catch(e){
         console.error("⚠️ Backup-Restore fehlgeschlagen:",e.message);
         audit(me.login,"backup.restore.failed",{

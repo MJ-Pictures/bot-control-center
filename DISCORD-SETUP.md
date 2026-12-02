@@ -200,7 +200,7 @@ Das Zählspiel (**Minigame → Zählspiel**, Modul „Zählspiel“, standardmä
 
 Das Zählspiel hat keine eigene Zeitsteuerung: Trage den Zählkanal hier unter Kanalzeiten als Profil ein. Solange der Zählkanal geschlossen ist oder der Wartungs- oder Notfallmodus läuft, wertet das Spiel nichts, auch keine Nachrichten von Rollen, die weiter schreiben dürfen. Der Zählstand bleibt über Nacht stehen. Der Bot braucht im Zählkanal: Kanal ansehen, Nachrichten senden, Nachrichtenverlauf lesen, Reaktionen hinzufügen.
 
-Gespeichert wird in den Dokumenten `counting-config` und `counting-state` (ohne Datenbank: `discord-data/counting-config.json`, `discord-data/counting-state.json`).
+Gespeichert wird in den Dokumenten `counting-config` und `counting-state` (ohne Datenbank: `discord-data/counting-config.json`, `discord-data/counting-state.json`). Im Backup ist das Zählspiel ein eigener Abschnitt. Beim Wiederherstellen kommen Einstellungen, Rekord, Summen und Verlauf aus dem Backup; der Zählstand nur, wenn er höher ist als der laufende. Gibt es den gesicherten Kanal auf dem Server nicht, wird das Zählspiel ausgeschaltet, bis ein Kanal gewählt ist.
 
 ## 9. Meldesystem (Ticket Center)
 

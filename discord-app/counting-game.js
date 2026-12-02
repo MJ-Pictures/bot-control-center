@@ -199,7 +199,26 @@ function setCurrent(stateIn, value, {at, actor} = {}) {
   return state;
 }
 
+// 9.30.1: Wiederherstellen aus dem Backup (Variante A, Mario 02.12.2026): Rekord, Summen und Verlauf aus dem Backup;
+// den Zählstand nur, wenn er höher ist als der laufende – ein altes Backup wirft eine laufende Reihe nicht zurück.
+// Letzte Person und letzte Nachricht werden immer geleert (gehören zu Nachrichten nach dem Backup).
+function mergeRestoredState(currentIn, backupIn, {at} = {}) {
+  const cur = normalizeCountingState(currentIn), bak = normalizeCountingState(backupIn);
+  const current = Math.max(cur.current, bak.current);
+  const out = normalizeCountingState({
+    ...bak,
+    current,
+    lastUserId: null,
+    lastMessageId: null,
+    record: Math.max(bak.record, current)
+  });
+  if (out.record > bak.record) out.recordAt = cur.recordAt || bak.recordAt;
+  pushEvent(out, {at: String(at || new Date().toISOString()), type: "restore", count: current, keptRunning: cur.current > bak.current});
+  return out;
+}
+
 module.exports = {
+  mergeRestoredState,
   DEFAULT_COUNTING_CONFIG, DEFAULT_COUNTING_STATE, MAX_COUNT,
   normalizeCountingConfig, normalizeCountingState, parseCount, renderTemplate, evaluateCount, evaluateRemoval, setCurrent
 };

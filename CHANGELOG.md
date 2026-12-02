@@ -2,6 +2,15 @@
 
 Dieses Dokument wird aus `public/changelog.json` erzeugt, dem Protokoll, das auch die Oberfläche anzeigt. Die neueste Version steht oben.
 
+## 9.30.1 – 2026-12-02
+
+**Zählspiel im Backup**
+
+- Neu: Abschnitt „Discord · Zählspiel“ unter Administration → Backup / Restore: Einstellungen, Zählstand, Rekord, Summen und Verlauf.
+- Beim Wiederherstellen kommen Einstellungen, Rekord, Summen und Verlauf aus dem Backup; der Zählstand nur, wenn er höher ist als der laufende. Ein älteres Backup wirft eine laufende Reihe also nicht zurück. Die letzte zählende Person wird zurückgesetzt, im Kanal wird nichts gepostet.
+- Gibt es den gesicherten Kanal auf diesem Server nicht (gelöscht oder anderer Server), wird das Zählspiel ausgeschaltet und nach dem Wiederherstellen ein Hinweis angezeigt; so schreibt der Bot nie in einen falschen Kanal.
+- Der Modulschalter wird beim Wiederherstellen dieses Abschnitts nicht verändert.
+
 ## 9.30.0 – 2026-12-02
 
 **Discord: Zählspiel mit Nachtruhe**

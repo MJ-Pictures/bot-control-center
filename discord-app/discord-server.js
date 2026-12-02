@@ -4796,7 +4796,8 @@ const DISCORD_BACKUP_SECTIONS = {
   discordEmergency:"Discord · Notfallmodus-Konfiguration",
   discordLogs:"Discord · Logs & Benachrichtigungen",
   discordSocial:"Discord · Social-Media-Konfiguration & Verlauf",
-  discordLevelsystem:"Discord · Levelsystem & XP"
+  discordLevelsystem:"Discord · Levelsystem & XP",
+  discordCounting:"Discord · Zählspiel" // 9.30.1
 };
 
 function discordSafeBackupExport(){
@@ -4838,6 +4839,7 @@ function discordSafeBackupExport(){
         config:clone(discordLogConfig)
       },
       discordLevelsystem:{config:clone(levelEngine.config),state:clone(levelEngine.state)},
+      discordCounting:{config:clone(countingConfig),state:clone(countingState)}, // 9.30.1
       discordSocial:{
         config:clone(socialConfig),
         state:clone(socialState),
@@ -4917,6 +4919,11 @@ async function restoreDiscordSafeBackup(payload, include=[], {dryRun=false}={}){
     normalizeDiscordLogConfig(x.config);
   }
   if(selected.includes("discordLevelsystem")){const x=payload.discordLevelsystem;if(!x?.config||!x?.state||typeof x.state.users!=="object"||typeof x.state.grants!=="object")throw Error("Levelsystem-Backup ist unvollständig.");validateRanksForBackup(x.config.ranks);}
+  if(selected.includes("discordCounting")){ // 9.30.1
+    const x=payload.discordCounting;
+    if(!x.config||typeof x.config!=="object"||Array.isArray(x.config)||!x.state||typeof x.state!=="object"||Array.isArray(x.state))throw new Error("Discord Zählspiel-Backup ist unvollständig.");
+    counting.normalizeCountingConfig(x.config);counting.normalizeCountingState(x.state);
+  }
   if(selected.includes("discordSocial")){
     const x=payload.discordSocial;
     if(!x.config||!x.state||!x.history||!Array.isArray(x.history.items))throw new Error("Discord Social-Media-Backup ist unvollständig.");
@@ -5023,8 +5030,25 @@ async function restoreDiscordSafeBackup(payload, include=[], {dryRun=false}={}){
     restored.push("discordSocial");
   }
 
+  const warnings=[];
+  if(selected.includes("discordCounting")){ // 9.30.1: Variante A (laufender höherer Stand bleibt)
+    const x=payload.discordCounting;
+    const cfg=counting.normalizeCountingConfig(x.config);
+    if(!state.cache.channels.length)await verifyGuildConfiguration().catch(()=>{});
+    if(cfg.channelId&&(!state.cache.channels.length||!channelById(cfg.channelId))){
+      // Kanal gibt es hier nicht (gelöscht oder anderer Server) bzw. nicht prüfbar: Spiel aus, damit der Bot nie in einen falschen Kanal schreibt.
+      cfg.enabled=false;cfg.channelId=null;
+      warnings.push("Zählspiel: Der gesicherte Kanal wurde auf diesem Server nicht gefunden. Das Zählspiel ist ausgeschaltet; bitte Kanal neu wählen.");
+    }
+    const previous=countingState;
+    countingState=counting.mergeRestoredState(previous,x.state,{at:now()});
+    countingConfig=cfg;
+    saveCountingConfig();saveCountingState();
+    restored.push("discordCounting");
+  }
+
   await verifyGuildConfiguration().catch(()=>{});
-  return {ok:true,restored};
+  return {ok:true,restored,warnings};
 }
 
 function safeStatus(){return{service:SERVICE_LABEL,version:"2.0.1",uptimeSeconds:Math.round(process.uptime()),config:{clientId:process.env.DISCORD_CLIENT_ID||null,botTokenConfigured:!!process.env.DISCORD_BOT_TOKEN,clientSecretConfigured:!!process.env.DISCORD_CLIENT_SECRET,guildId:IDS.guild||null,redirectUri:process.env.DISCORD_REDIRECT_URI||null},...state,onboarding:onboardingSummary(),reports:{enabled:reportsConfig.enabled,counts:reportCounts(),commandsRegisteredAt:reportsState.commandsRegisteredAt,lastError:reportsState.lastError},social:{config:socialConfig,connections:socialConnectionSummary(),state:socialState}};}

@@ -4019,7 +4019,8 @@ function backupSectionLabel(key){
     discordChannelTimes:"Discord · Kanalzeiten",
     discordEmergency:"Discord · Notfallmodus-Konfiguration",
     discordLogs:"Discord · Logs & Benachrichtigungen",
-    discordSocial:"Discord · Social Media"
+    discordSocial:"Discord · Social Media",
+    discordCounting:"Discord · Zählspiel"
   })[key] || key;
 }
 
@@ -4065,6 +4066,7 @@ function renderBackupRestore(){
           <label><input type="checkbox" class="backup-export-section" value="discordEmergency" checked> <span><strong>Notfallmodus</strong><small>Stufen, Kanäle, Nachrichten und Verlauf – kein aktiver Lockdown-Snapshot</small></span></label>
           <label><input type="checkbox" class="backup-export-section" value="discordLogs" checked> <span><strong>Logs & Benachrichtigungen</strong><small>Zielkanäle, Aktivierung und Nachrichtentemplates</small></span></label>
           <label><input type="checkbox" class="backup-export-section" value="discordSocial" checked> <span><strong>Social Media</strong><small>Discord-Ziele, Polling-Status und Veröffentlichungsverlauf – ohne Tokens</small></span></label>
+          <label><input type="checkbox" class="backup-export-section" value="discordCounting" checked> <span><strong>Zählspiel</strong><small>Einstellungen, Zählstand, Rekord und Verlauf – ein höherer laufender Stand bleibt beim Wiederherstellen erhalten</small></span></label>
         </div>
 
         <div class="backup-note">
@@ -4216,7 +4218,7 @@ async function restoreBackupNow(){
     const j=await r.json();
     if(!r.ok) throw new Error(j.error||`HTTP ${r.status}`);
 
-    alert(`Backup wiederhergestellt: ${(j.restored||[]).map(backupSectionLabel).join(", ")}`);
+    alert(`Backup wiederhergestellt: ${(j.restored||[]).map(backupSectionLabel).join(", ")}${(j.warnings||[]).length?`\n\nHinweise:\n${j.warnings.join("\n")}`:""}`);
 
     // Settings im Browser neu laden, damit der sichtbare Zustand direkt passt.
     const settingsResponse=await fetch("/api/settings",{cache:"no-store"});
@@ -8060,7 +8062,7 @@ async function renderDiscordCounting(){
   const nightCard=!c.channelId?"":nr?`<div class="card ${nr.enabled&&nr.timesEnabled?"":"warning"}"><strong>🌙 Nachtruhe:</strong> ${nr.enabled&&nr.timesEnabled?`Der Zählkanal ist von ${esc(nr.closeTime)} bis ${esc(nr.openTime)} Uhr geschlossen. In dieser Zeit pausiert das Spiel, der Zählstand bleibt stehen.`:`Für den Zählkanal gibt es ein Profil (${esc(nr.closeTime)}–${esc(nr.openTime)} Uhr), aber ${nr.timesEnabled?"das Profil ist ausgeschaltet":"die Kanal-Zeitsteuerung ist aus"}. Nachts kann dann weiter geschrieben werden.`}${hasCapability("discord.channel-times.view")&&moduleEnabledUi("discordChannelTimes")?' <button type="button" class="secondary" id="countingOpenTimes">Kanalzeiten öffnen</button>':""}</div>`
    :`<div class="card warning"><strong>🌙 Keine Nachtruhe eingerichtet.</strong> Für den Zählkanal gibt es noch kein Profil unter Discord → Server → Kanalzeiten. Ohne Profil kann dort auch nachts geschrieben werden.${hasCapability("discord.channel-times.view")&&moduleEnabledUi("discordChannelTimes")?' <button type="button" class="secondary" id="countingOpenTimes">Kanalzeiten öffnen</button>':""}</div>`;
   const reasonLabel={wrong_number:"falsche Zahl",same_user:"zweimal hintereinander",text:"keine Zahl"};
-  const evLabel=e=>e.type==="reset"?`Reihe gerissen bei ${esc(String(e.expected))} (${esc(reasonLabel[e.reason]||e.reason)}), erreicht: ${esc(String(e.reachedCount))}`:e.type==="error"?`Fehler bei ${esc(String(e.expected))} (${esc(reasonLabel[e.reason]||e.reason)})`:e.type==="deleted"?`Zahl ${esc(String(e.count))} gelöscht`:e.type==="edited"?`Zahl ${esc(String(e.count))} bearbeitet`:e.type==="set"?`Zählstand auf ${esc(String(e.count))} gesetzt${e.actor?` von ${esc(e.actor)}`:""}`:esc(e.type);
+  const evLabel=e=>e.type==="reset"?`Reihe gerissen bei ${esc(String(e.expected))} (${esc(reasonLabel[e.reason]||e.reason)}), erreicht: ${esc(String(e.reachedCount))}`:e.type==="error"?`Fehler bei ${esc(String(e.expected))} (${esc(reasonLabel[e.reason]||e.reason)})`:e.type==="deleted"?`Zahl ${esc(String(e.count))} gelöscht`:e.type==="edited"?`Zahl ${esc(String(e.count))} bearbeitet`:e.type==="set"?`Zählstand auf ${esc(String(e.count))} gesetzt${e.actor?` von ${esc(e.actor)}`:""}`:e.type==="restore"?`Aus Backup wiederhergestellt, Stand ${esc(String(e.count))}${e.keptRunning?" (laufender Stand war höher und blieb)":""}`:esc(e.type);
   const ta=(id,label,val)=>`<label>${label}<textarea id="${id}" rows="2" ${dis}>${esc(val||"")}</textarea></label>`;
   root.innerHTML=`<div class="title"><div><h2>Discord · Zählspiel</h2><p class="hint">In einem festen Kanal wird reihum hochgezählt. Richtige Zahlen bekommen ${esc(c.successEmoji||"✅")}, Fehler ${esc(c.errorEmoji||"❌")}.</p></div><button id="countingRefresh" type="button" class="secondary">Aktualisieren</button></div>
   ${pauseText?`<div class="card warning"><strong>Pausiert:</strong> ${esc(pauseText)}</div>`:""}
