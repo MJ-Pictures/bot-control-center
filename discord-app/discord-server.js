@@ -16,6 +16,7 @@ const SECRET_SOURCES = applySecretFiles(DISCORD_SECRETS, { log: msg => console.w
 const { createEngine: createLevelEngine, validateRanks: validateRanksForBackup } = require("./levelsystem");
 const { DEFAULT_SPAM_PROTECT_CONFIG, normalizeSpamProtectConfig, SpamDetector, renderSpamWarning } = require("./spam-protect");
 const { normalizeMaxAgeHours, checkTikTokLink, decideSocialItem } = require("./social-guard");
+const counting = require("./counting-game"); // 9.30.0: Zählspiel
 
 const API_BASE = "https://discord.com/api/v10";
 const GATEWAY_FALLBACK = "wss://gateway.discord.gg/?v=10&encoding=json";
@@ -60,6 +61,8 @@ const DISCORD_LOG_CONFIG_FILE = path.join(DATA_DIR, "discord-log-config.json");
 const EMERGENCY_CONFIG_FILE = path.join(DATA_DIR, "emergency-config.json");
 const EMERGENCY_STATE_FILE = path.join(DATA_DIR, "emergency-state.json");
 const INVITE_CONFIG_FILE = path.join(DATA_DIR, "discord-invite-config.json");
+const COUNTING_CONFIG_FILE = path.join(DATA_DIR, "counting-config.json"); // 9.30.0
+const COUNTING_STATE_FILE = path.join(DATA_DIR, "counting-state.json");
 const {createDiscordInviteService}=require("/shared/discord-invite-service");
 
 const pgStore = createPgSyncStore({namespace:"discord",service:"discord"});
@@ -82,7 +85,9 @@ const PG_DOCUMENT_FILES = new Map([
   [DISCORD_LOG_CONFIG_FILE,"discord-log-config"],
   [EMERGENCY_CONFIG_FILE,"emergency-config"],
   [EMERGENCY_STATE_FILE,"emergency-state"],
-  [INVITE_CONFIG_FILE,"discord-invite-config"]
+  [INVITE_CONFIG_FILE,"discord-invite-config"],
+  [COUNTING_CONFIG_FILE,"counting-config"],
+  [COUNTING_STATE_FILE,"counting-state"]
 ]);
 function pgDocKey(file){return PG_DOCUMENT_FILES.get(file)||null;}
 function legacyFileSha256(file){
@@ -1159,6 +1164,66 @@ let emergencyConfig=normalizeEmergencyConfig(readJsonFile(EMERGENCY_CONFIG_FILE,
 let emergencyState=loadEmergencyState();
 let emergencyTimer=null;
 let emergencyRunning=false;
+// 9.30.0: Zählspiel (Modul „discordCounting“). Logik in ./counting-game.js.
+let countingConfig=counting.normalizeCountingConfig(readJsonFile(COUNTING_CONFIG_FILE,counting.DEFAULT_COUNTING_CONFIG));
+let countingState=counting.normalizeCountingState(readJsonFile(COUNTING_STATE_FILE,counting.DEFAULT_COUNTING_STATE));
+let countingChain=Promise.resolve();
+function saveCountingConfig(){writeJsonFile(COUNTING_CONFIG_FILE,countingConfig);}
+function saveCountingState(){writeJsonFile(COUNTING_STATE_FILE,countingState);}
+function countingActive(){return moduleState.isOn("discordCounting")&&countingConfig.enabled&&!!countingConfig.channelId;}
+// Gesperrt = Nachtruhe des Zählkanals (Kanalzeiten), Wartungsmodus oder Notfallmodus. Dann wird nichts gewertet.
+function countingPauseReason(){
+  const cid=countingConfig.channelId;if(!cid)return null;
+  if(emergencyState?.active)return "emergency";
+  if(channelTimesState?.maintenance?.active)return "maintenance";
+  if(Object.values(channelTimesState?.active||{}).some(a=>a&&a.channelId===cid))return "night";
+  return null;
+}
+function countingProfileForChannel(){const cid=countingConfig.channelId;return cid?(channelTimesConfig.profiles||[]).find(p=>p.channelId===cid)||null:null;}
+async function countingReact(channelId,messageId,emoji){
+  if(!channelId||!messageId||!emoji)return;
+  await discordApi(`/channels/${channelId}/messages/${messageId}/reactions/${encodeURIComponent(emoji)}/@me`,"PUT").catch(e=>warn("Zählspiel Reaktion:",e.message));
+}
+async function countingSay(channelId,content,replyTo=null){
+  if(!channelId||!content)return;
+  const body={content:String(content).slice(0,1900),allowed_mentions:{parse:[],users:[...String(content).matchAll(/<@(\d{15,22})>/g)].map(m=>m[1]).slice(0,5)}};
+  if(replyTo){body.message_reference={message_id:replyTo,fail_if_not_exists:false};body.allowed_mentions.replied_user=false;}
+  await discordApi(`/channels/${channelId}/messages`,"POST",body).catch(e=>warn("Zählspiel Meldung:",e.message));
+}
+// Reihenfolge sichern: Jede Nachricht im Zählkanal reiht sich bei Eingang ein und wird erst nach der Moderation
+// (gelöscht = nicht werten) in genau dieser Reihenfolge ausgewertet.
+function queueCountingMessage(message){
+  if(!message||message.guild_id!==IDS.guild||message.channel_id!==countingConfig.channelId||message.author?.bot||message.webhook_id)return null;
+  if(!countingActive())return null;
+  let release;const moderated=new Promise(r=>{release=r;});
+  countingChain=countingChain.then(()=>moderated).then(wasModerated=>wasModerated?null:handleCountingMessage(message)).catch(e=>warn("Zählspiel:",e.message));
+  return release;
+}
+async function handleCountingMessage(message){
+  if(!countingActive()||message.channel_id!==countingConfig.channelId)return;
+  if(countingPauseReason())return; // Nachtruhe/Wartung/Notfall: nichts werten, Stand bleibt
+  const {state,result}=counting.evaluateCount(countingState,countingConfig,{userId:message.author?.id,messageId:message.id,content:message.content,at:now()});
+  if(result.type==="ignore")return;
+  countingState=state;saveCountingState();
+  await countingReact(message.channel_id,message.id,result.reaction);
+  if(result.type==="error"&&result.message)await countingSay(message.channel_id,result.message,message.id);
+}
+function handleCountingRemoval(messageId,kind,content){
+  if(!countingActive()||!messageId)return;
+  countingChain=countingChain.then(async()=>{
+    const {state,notice}=counting.evaluateRemoval(countingState,countingConfig,{messageId,kind,content,at:now()});
+    if(state.lastMessageId===countingState.lastMessageId)return; // nicht die letzte gezählte Nachricht
+    countingState=state;saveCountingState();
+    if(notice&&!countingPauseReason())await countingSay(countingConfig.channelId,notice);
+  }).catch(e=>warn("Zählspiel:",e.message));
+}
+function countingView(){
+  const profile=countingProfileForChannel(),ch=countingConfig.channelId?channelById(countingConfig.channelId):null;
+  return {ok:true,config:countingConfig,state:countingState,paused:countingPauseReason(),
+    channel:ch?{id:ch.id,name:ch.name}:null,
+    nightRest:profile?{profileId:profile.id,enabled:profile.enabled!==false,closeTime:profile.closeTime,openTime:profile.openTime,timesEnabled:channelTimesConfig.enabled===true}:null,
+    catalog:{channels:(state.cache.channels||[]).filter(c=>Number(c.type)===0).map(c=>({id:c.id,name:c.name,parentName:c.parent_id?(channelById(c.parent_id)?.name||null):null}))}};
+}
 let discordLogConfig=loadDiscordLogConfig();
 if(!fs.existsSync(DISCORD_LOG_CONFIG_FILE)){
   // Einmalige Migration der bisherigen verteilten Log-Schalter in die neue zentrale Log-Zentrale.
@@ -3614,9 +3679,10 @@ setTimeout(()=>sendDiscordLogEvent("system.bot_ready",{}).catch(()=>{}),10000);}
     else if(payload.t==="GUILD_MEMBER_REMOVE"&&payload.d?.guild_id===IDS.guild) trackMemberRemove(payload.d);
     else if(payload.t==="MESSAGE_REACTION_ADD") await verifyReaction(payload.d);
     else if(payload.t==="AUTO_MODERATION_ACTION_EXECUTION") await handleNativeAutoModExecution(payload.d);
-    else if(payload.t==="MESSAGE_CREATE") {recordDiscordArrival();discordPerformance.pendingMessages++;discordPerformance.peakPendingMessages=Math.max(discordPerformance.peakPendingMessages,discordPerformance.pendingMessages);const receivedAt=Date.now();setTimeout(async()=>{try{await moderateMessage(payload.d);if(!wasRecentlyModerated(payload.d?.id)){const earned=measuredLevelOperation(()=>levelModuleOn()?levelEngine.award(payload.d):{awarded:0});if(earned.awarded&&earned.oldRank?.id!==earned.newRank?.id){queueLevelSync(earned.userId);if(earned.newRank&&levelEngine.config.channels?.befoerderungen){const profile=levelEngine.profile(earned.userId);discordApi(`/channels/${levelEngine.config.channels.befoerderungen}/messages`,'POST',{content:`🎖️ **${LV().promotion}**\n<@${earned.userId}> wurde zu **${profile.rank}** befördert.${profile.next?`\nNächster Dienstgrad: ${profile.next} (noch ${profile.missing} XP).`:''}`,allowed_mentions:{parse:[]}}).catch(e=>warn('Minigame Beförderung:',e.message));}}}}catch(err){discordPerformance.failedWrites++;discordPerformance.lastError="Nachrichtenverarbeitung fehlgeschlagen";discordPerformance.lastErrorAt=new Date().toISOString();moderationState.lastError=err.message;saveModerationState();}finally{discordPerformance.pendingMessages=Math.max(0,discordPerformance.pendingMessages-1);discordPerformance.processed++;discordPerformance.lastLatencyMs=Math.max(0,Date.now()-receivedAt);}},350);}
+    else if(payload.t==="MESSAGE_CREATE") {recordDiscordArrival();discordPerformance.pendingMessages++;discordPerformance.peakPendingMessages=Math.max(discordPerformance.peakPendingMessages,discordPerformance.pendingMessages);const receivedAt=Date.now();const countingRelease=queueCountingMessage(payload.d);setTimeout(async()=>{try{await moderateMessage(payload.d);if(!wasRecentlyModerated(payload.d?.id)){const earned=measuredLevelOperation(()=>levelModuleOn()?levelEngine.award(payload.d):{awarded:0});if(earned.awarded&&earned.oldRank?.id!==earned.newRank?.id){queueLevelSync(earned.userId);if(earned.newRank&&levelEngine.config.channels?.befoerderungen){const profile=levelEngine.profile(earned.userId);discordApi(`/channels/${levelEngine.config.channels.befoerderungen}/messages`,'POST',{content:`🎖️ **${LV().promotion}**\n<@${earned.userId}> wurde zu **${profile.rank}** befördert.${profile.next?`\nNächster Dienstgrad: ${profile.next} (noch ${profile.missing} XP).`:''}`,allowed_mentions:{parse:[]}}).catch(e=>warn('Minigame Beförderung:',e.message));}}}}catch(err){discordPerformance.failedWrites++;discordPerformance.lastError="Nachrichtenverarbeitung fehlgeschlagen";discordPerformance.lastErrorAt=new Date().toISOString();moderationState.lastError=err.message;saveModerationState();}finally{discordPerformance.pendingMessages=Math.max(0,discordPerformance.pendingMessages-1);discordPerformance.processed++;discordPerformance.lastLatencyMs=Math.max(0,Date.now()-receivedAt);if(countingRelease)countingRelease(wasRecentlyModerated(payload.d?.id));}},350);}
+    else if(payload.t==="MESSAGE_UPDATE"&&payload.d?.channel_id&&payload.d.channel_id===countingConfig.channelId&&typeof payload.d?.content==="string"&&payload.d.content!==""&&payload.d.id===countingState.lastMessageId) handleCountingRemoval(payload.d.id,"edit",payload.d.content); // 9.30.0
     else if(payload.t==="MESSAGE_UPDATE"&&payload.d?.id&&payload.d?.content===""&&Array.isArray(payload.d?.attachments)&&!payload.d.attachments.length){const r=measuredLevelOperation(()=>levelModuleOn()?levelEngine.retract(payload.d.id):{retracted:false});if(r.retracted&&r.oldRank?.id!==r.newRank?.id)queueLevelSync(r.userId);}
-    else if(payload.t==="MESSAGE_DELETE") {const r=measuredLevelOperation(()=>levelModuleOn()?levelEngine.retract(payload.d?.id):{retracted:false});if(r.retracted&&r.oldRank?.id!==r.newRank?.id)queueLevelSync(r.userId);}
+    else if(payload.t==="MESSAGE_DELETE") {if(payload.d?.channel_id===countingConfig.channelId)handleCountingRemoval(payload.d?.id,"delete");const r=measuredLevelOperation(()=>levelModuleOn()?levelEngine.retract(payload.d?.id):{retracted:false});if(r.retracted&&r.oldRank?.id!==r.newRank?.id)queueLevelSync(r.userId);}
     else if(payload.t==="MESSAGE_DELETE_BULK") for(const mid of payload.d?.ids||[]){const r=measuredLevelOperation(()=>levelModuleOn()?levelEngine.retract(mid):{retracted:false});if(r.retracted&&r.oldRank?.id!==r.newRank?.id)queueLevelSync(r.userId);}
     // MESSAGE_REACTION_REMOVE deliberately does nothing: once granted, access is not revoked.
     break;}}catch(err){state.gateway.lastError=err.message;fail("❌ Discord Gateway Nachricht konnte nicht verarbeitet werden:",err.message);}});
@@ -5300,6 +5366,33 @@ const api=http.createServer(async(req,res)=>{
   // 9.9.0: Verwaltung gesperrt, wenn das jeweilige Modul aus ist (die Weboberfläche sperrt bereits vorher).
   if((requestUrl.pathname==="/channel-times"||requestUrl.pathname.startsWith("/channel-times/"))&&!moduleState.isOn("discordChannelTimes")){res.statusCode=404;res.end(JSON.stringify({ok:false,error:"Modul ist ausgeschaltet.",module:"discordChannelTimes"}));return;}
   if((requestUrl.pathname==="/reports"||requestUrl.pathname.startsWith("/reports/"))&&!moduleState.isOn("discordReports")){res.statusCode=404;res.end(JSON.stringify({ok:false,error:"Modul ist ausgeschaltet.",module:"discordReports"}));return;}
+  // 9.30.0: Zählspiel
+  if((requestUrl.pathname==="/counting"||requestUrl.pathname.startsWith("/counting/"))&&!moduleState.isOn("discordCounting")){res.statusCode=404;res.end(JSON.stringify({ok:false,error:"Modul ist ausgeschaltet.",module:"discordCounting"}));return;}
+  if(requestUrl.pathname==="/counting"&&req.method==="GET"){
+    try{if(!state.cache.channels.length)await verifyGuildConfiguration();res.statusCode=200;res.end(JSON.stringify(countingView()));}
+    catch(err){res.statusCode=500;res.end(JSON.stringify({ok:false,error:err.message}));}return;
+  }
+  if(requestUrl.pathname==="/counting/config"&&req.method==="PUT"){
+    try{
+      const body=await readRequestJson(req),next=counting.normalizeCountingConfig({...countingConfig,...(body||{})});
+      if(next.enabled&&!next.channelId)throw new Error("Bitte zuerst einen Zählkanal wählen.");
+      if(next.channelId&&state.cache.channels.length&&!channelById(next.channelId))throw new Error("Der gewählte Kanal existiert nicht.");
+      if(next.channelId!==countingConfig.channelId){countingState=counting.normalizeCountingState({...countingState,lastUserId:null,lastMessageId:null});saveCountingState();}
+      countingConfig=next;saveCountingConfig();
+      res.statusCode=200;res.end(JSON.stringify(countingView()));
+    }catch(err){res.statusCode=Number(err?.status)||400;res.end(JSON.stringify({ok:false,error:err.message}));}return;
+  }
+  if(requestUrl.pathname==="/counting/action"&&req.method==="POST"){
+    try{
+      const body=await readRequestJson(req),action=String(body?.action||"");
+      if(action==="set"){countingState=counting.setCurrent(countingState,body.value,{at:now(),actor:body.actor});}
+      else if(action==="reset_record"){countingState=counting.normalizeCountingState({...countingState,record:0,recordAt:null});countingState.record=countingState.current;}
+      else throw new Error("Unbekannte Aktion.");
+      saveCountingState();
+      if(action==="set"&&body.announce===true&&countingActive()&&!countingPauseReason())await countingSay(countingConfig.channelId,`🔢 Der Zählstand wurde auf **${countingState.current}** gesetzt. Die nächste Zahl ist **${countingState.current+1}**.`);
+      res.statusCode=200;res.end(JSON.stringify(countingView()));
+    }catch(err){res.statusCode=Number(err?.status)||400;res.end(JSON.stringify({ok:false,error:err.message}));}return;
+  }
   if(requestUrl.pathname==="/channel-times"&&req.method==="GET"){
     try{
       if(!state.cache.channels.length)await verifyGuildConfiguration();

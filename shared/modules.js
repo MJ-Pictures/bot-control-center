@@ -257,6 +257,19 @@ const MODULES = Object.freeze([
     apiPrefixes: Object.freeze(["/api/discord/channel-times"]),
     offNote: "Zeitpläne und Einstellungen bleiben gespeichert. Achtung: Die Kanäle bleiben genau in dem Zustand, in dem sie beim Ausschalten sind – offen bleibt offen, geschlossen bleibt geschlossen, auch ein laufender Wartungsmodus. Solange das Modul aus ist, öffnet oder schließt der Bot nichts mehr; Änderungen dann direkt in Discord vornehmen.",
     runsIn: "Discord-Bot (Verwaltung über die Weboberfläche)"
+  }),
+  // 9.30.0
+  Object.freeze({
+    id: "discordCounting",
+    label: "Zählspiel",
+    description: "Discord-Kanal, in dem reihum hochgezählt wird (1, 2, 3 …); der Bot markiert jede Zahl mit ✅ oder ❌. Pausiert automatisch während der Nachtruhe des Kanals (Minigame → Zählspiel).",
+    platform: "discord",
+    defaultEnabled: false,
+    requires: Object.freeze([]),
+    tabs: Object.freeze(["discordCounting"]),
+    apiPrefixes: Object.freeze(["/api/discord/counting"]),
+    offNote: "Zählstand, Rekord und Einstellungen bleiben gespeichert. Solange das Modul aus ist, reagiert der Bot im Zählkanal auf nichts; Zahlen aus dieser Zeit werden nicht nachträglich gewertet. Der Kanal selbst bleibt in Discord unverändert.",
+    runsIn: "Discord-Bot (Verwaltung über die Weboberfläche)"
   })
 ]);
 

@@ -2,6 +2,16 @@
 
 Dieses Dokument wird aus `public/changelog.json` erzeugt, dem Protokoll, das auch die Oberfläche anzeigt. Die neueste Version steht oben.
 
+## 9.30.0 – 2026-12-02
+
+**Discord: Zählspiel mit Nachtruhe**
+
+- Neu: Modul „Zählspiel“ (Minigame → Zählspiel, Schalter unter Administration → Integrationen → Module, standardmäßig aus). In einem festen Discord-Kanal wird reihum hochgezählt; der Bot markiert jede richtige Zahl mit ✅ und jeden Fehler mit ❌.
+- Bei einem Fehler wahlweise „Neustart“ (es geht wieder bei 1 los) oder „Weiterzählen“ (nur ❌, die erwartete Zahl bleibt). Einstellbar außerdem: ob dieselbe Person zweimal hintereinander zählen darf, ob Text statt Zahl als Fehler zählt, die Reaktionen und alle Meldetexte.
+- Nachtruhe: Ist der Zählkanal über die Kanalzeiten geschlossen oder läuft der Wartungs- oder Notfallmodus, wertet das Spiel nichts; der Zählstand bleibt über Nacht stehen. Die Seite zeigt, ob für den Zählkanal eine Nachtruhe eingerichtet ist.
+- Text wird nicht gelöscht, sondern nur mit ❌ markiert. Wortfilter und Moderation greifen wie überall; vom Filter gelöschte Nachrichten werden nicht gewertet. Wird die zuletzt gezählte Zahl gelöscht oder bearbeitet, meldet der Bot den richtigen Stand.
+- Rekord, Verlauf, Zählstand korrigieren und Rekord zurücksetzen im Control Center. Keine XP-Anbindung.
+
 ## 9.29.3 – 2026-11-30
 
 **Discord: Datum und Zahlen lösen keinen Link-Filter mehr aus**

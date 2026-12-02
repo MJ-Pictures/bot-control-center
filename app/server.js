@@ -1374,6 +1374,7 @@ function apiCapabilityFor(pathname,method){
   if(p==="/api/discord/members/levels")return"discord.members.view";
   if(p==="/api/discord/members")return"discord.members.view";
   if(p.startsWith("/api/discord/channel-times"))return write?"discord.channel-times.edit":"discord.channel-times.view";
+  if(p.startsWith("/api/discord/counting"))return write?"discord.moderation.edit":"discord.moderation.view"; // 9.30.0: Zählspiel wie Minigame
   if(p.startsWith("/api/discord/announcements"))return write?"discord.announcements.edit":"discord.announcements.view";
   if(p.startsWith("/api/discord/moderation")){if(p.endsWith("/test")||p.endsWith("/logs")||p.endsWith("/history"))return"discord.moderation.view";return write?"discord.moderation.edit":"discord.moderation.view";}
   if(p.startsWith("/api/discord/reports"))return write?"discord.reports.edit":"discord.reports.view";
@@ -3640,7 +3641,7 @@ const server = http.createServer(async (req, res) => {
         discordChannels:"discord.channels.view",discordRoles:"discord.roles.view",discordMembers:"discord.members.view",
         discordChannelTimes:"discord.channel-times.view",discordWelcome:"discord.onboarding.view",
         discordAnnouncements:"discord.announcements.view",discordLevelsystem:"discord.moderation.view",
-        discordLevelXpRules:"discord.moderation.view",discordLevelRanks:"discord.moderation.view",discordLevelMissions:"discord.moderation.view",discordLevelStatistics:"discord.moderation.view",
+        discordLevelXpRules:"discord.moderation.view",discordCounting:"discord.moderation.view",discordLevelRanks:"discord.moderation.view",discordLevelMissions:"discord.moderation.view",discordLevelStatistics:"discord.moderation.view",
         discordModeration:"discord.moderation.view",discordModerationLog:"discord.moderation.view",
         discordSanctions:"discord.moderation.view",discordReports:"discord.reports.view",
         discordAccess:"discord.access.view",statistics:["twitch.statistics.view","discord.statistics.view"],activity:["twitch.activity.view","discord.activity.view"],
@@ -5081,6 +5082,31 @@ const server = http.createServer(async (req, res) => {
       try{
         const body=await readBody(req),result=await discordServiceRequest("/channel-times/action",{method:"POST",body:JSON.stringify(body||{})});
         audit(me.login||me.discordUsername||me.name,"discord.channel-times.action",{section:"discord.channel-times",profileId:body?.profileId||null,action:body?.action||null});
+        return json(res,200,result.body||{ok:true});
+      }catch(e){return json(res,Number(e?.status)||400,{ok:false,error:e.message});}
+    }
+
+    // 9.30.0: Zählspiel
+    if (u.pathname === "/api/discord/counting" && req.method === "GET") {
+      const me=requireCapability(req,res,"discord.moderation.view");if(!me)return;
+      try{const result=await discordServiceRequest("/counting");return json(res,200,result.body||{ok:true});}
+      catch(e){return json(res,Number(e?.status)||502,{ok:false,error:e.message});}
+    }
+    if (u.pathname === "/api/discord/counting/config" && req.method === "PUT") {
+      const me=requireCapability(req,res,"discord.moderation.edit");if(!me)return;
+      try{
+        const body=await readBody(req),result=await discordServiceRequest("/counting/config",{method:"PUT",body:JSON.stringify(body||{})});
+        audit(me.login||me.discordUsername||me.name,"discord.counting.config",{section:"discord.counting",enabled:body?.enabled===true,channelId:body?.channelId||null,onError:body?.onError||null});
+        return json(res,200,result.body||{ok:true});
+      }catch(e){return json(res,Number(e?.status)||400,{ok:false,error:e.message});}
+    }
+    if (u.pathname === "/api/discord/counting/action" && req.method === "POST") {
+      const me=requireCapability(req,res,"discord.moderation.edit");if(!me)return;
+      try{
+        const body=await readBody(req),actor=me.login||me.discordUsername||me.name;
+        const payload={action:String(body?.action||""),value:body?.value,announce:body?.announce===true,actor};
+        const result=await discordServiceRequest("/counting/action",{method:"POST",body:JSON.stringify(payload)});
+        audit(actor,"discord.counting.action",{section:"discord.counting",action:payload.action,value:payload.action==="set"?Number(payload.value):null});
         return json(res,200,result.body||{ok:true});
       }catch(e){return json(res,Number(e?.status)||400,{ok:false,error:e.message});}
     }

@@ -482,7 +482,7 @@ const NAV_GROUPS={
   discordServer:{label:"Server",icon:"▦",items:[{tab:"discordChannels",label:"Kanäle",capability:"discord.channels.view"},{tab:"discordRoles",label:"Rollen",capability:"discord.roles.view"},{tab:"discordChannelTimes",label:"Kanalzeiten",capability:"discord.channel-times.view",module:"discordChannelTimes"},{tab:"discordWelcome",label:"Freischaltung",capability:"discord.onboarding.view"},{tab:"discordInvite",label:"Einladungslink",capability:"discord.channels.view",module:"discordInvite"}]},
   discordMembersGroup:{label:"Mitglieder",icon:"♟",items:[{tab:"discordMembers",label:"Mitglieder",capability:"discord.members.view"}]},
   discordCommunication:{label:"Kommunikation",icon:"✉",items:[{tab:"discordAnnouncements",label:"Ankündigungen",capability:"discord.announcements.view",module:"discordAnnouncements"}]},
-  discordMinigame:{label:"Minigame",icon:"★",items:[{tab:"discordLevelsystem",label:"Konfiguration",capability:"discord.moderation.view",module:"levelsystem"},{tab:"discordLevelXpRules",label:"XP-Regeln",capability:"discord.moderation.view",module:"levelsystem"},{tab:"discordLevelPlayers",label:"Spieler",capability:"discord.moderation.view",requiresMinigame:true,module:"levelsystem"},{tab:"discordLevelRanks",label:"Ränge",capability:"discord.moderation.view",module:"levelsystem"},{tab:"discordLevelMissions",label:"Meldungen & Missionen",capability:"discord.moderation.view",module:"levelsystem"},{tab:"discordLevelStatistics",label:"Statistiken",capability:"discord.moderation.view",module:"levelsystem"}]},
+  discordMinigame:{label:"Minigame",icon:"★",items:[{tab:"discordLevelsystem",label:"Konfiguration",capability:"discord.moderation.view",module:"levelsystem"},{tab:"discordLevelXpRules",label:"XP-Regeln",capability:"discord.moderation.view",module:"levelsystem"},{tab:"discordLevelPlayers",label:"Spieler",capability:"discord.moderation.view",requiresMinigame:true,module:"levelsystem"},{tab:"discordLevelRanks",label:"Ränge",capability:"discord.moderation.view",module:"levelsystem"},{tab:"discordLevelMissions",label:"Meldungen & Missionen",capability:"discord.moderation.view",module:"levelsystem"},{tab:"discordLevelStatistics",label:"Statistiken",capability:"discord.moderation.view",module:"levelsystem"},{tab:"discordCounting",label:"Zählspiel",capability:"discord.moderation.view",module:"discordCounting"}]},
   discordSecurity:{label:"Moderation & Sicherheit",icon:"◆",items:[{tab:"discordModeration",label:"Moderation",capability:"discord.moderation.view",module:"discordModeration"},{tab:"wordFilter",label:"Wortfilter",anyCapabilities:["discord.moderation.view","twitch.moderation.view","twitch.blocked.view"],module:"wordFilter"},{tab:"discordModerationLog",label:"Protokoll & Test",capability:"discord.moderation.view"},{tab:"discordSanctions",label:"Sanktionsübersicht",capability:"discord.moderation.view"},{tab:"discordUserHistory",label:"Userhistorie",capability:"discord.moderation.view"},{tab:"discordAccess",label:"Zugriffsrechte",capability:"discord.access.view"},{tab:"discordReports",label:"Meldungen",capability:"discord.reports.view",module:"discordReports"}]},
   discordReports:{label:"Meldungen",icon:"⚑",items:[{tab:"discordReports",label:"Meldungen",capability:"discord.reports.view",module:"discordReports"}]},
   discordEmergency:{label:"Notfallmodus",icon:"!",items:[{tab:"discordEmergency",label:"Notfallmodus",adminOnly:true}]},
@@ -709,6 +709,7 @@ async function openNavTab(tab,{persist=true}={}){
   if(tab==="socialSettings")renderSocialSettings();
   if(tab==="discordWelcome")renderDiscordWelcome();
   if(tab==="discordInvite")renderDiscordInvite();
+  if(tab==="discordCounting")renderDiscordCounting(); // 9.30.0
   if(tab==="discordAccess")renderDiscordAccess();
   if(tab==="system")renderSystemStatus();
   if(tab==="database")renderDatabase();
@@ -8041,6 +8042,80 @@ async function renderDiscordInvite(){
    const confirmed=await askConfirm({title:"Discord-Invite erstellen",text:"Wirklich einen neuen Discord-Invite erstellen? Bestehende Links werden nicht gelöscht.",confirmLabel:"INVITE ERSTELLEN",cancelLabel:"ABBRECHEN",danger:true});
    if(!confirmed)return;
    request("/api/discord/invite/create","POST",{confirm:true}).catch(e=>showToast(e.message,"error"));
+  });
+ }catch(e){root.innerHTML=`<div class="card error">${esc(e.message)}</div>`;}
+}
+
+// 9.30.0: Zählspiel (Minigame → Zählspiel)
+async function renderDiscordCounting(){
+ const root=$("discordCounting");if(!root)return;
+ root.innerHTML='<div class="card">Zählspiel wird geladen …</div>';
+ try{
+  const r=await fetch("/api/discord/counting",{cache:"no-store"}),d=await r.json();if(!r.ok)throw Error(d.error||"Zählspiel konnte nicht geladen werden.");
+  const c=d.config||{},st=d.state||{},canEdit=hasCapability("discord.moderation.edit"),dis=canEdit?"":"disabled";
+  const channels=d.catalog?.channels||[];
+  const chOpts=channels.map(x=>`<option value="${esc(x.id)}" ${x.id===c.channelId?"selected":""}>${x.parentName?esc(x.parentName)+" › ":""}#${esc(x.name)}</option>`).join("");
+  const pauseText={night:"Nachtruhe – der Kanal ist gerade geschlossen, es wird nichts gewertet.",maintenance:"Wartungsmodus aktiv – es wird nichts gewertet.",emergency:"Notfallmodus aktiv – es wird nichts gewertet."}[d.paused]||"";
+  const nr=d.nightRest;
+  const nightCard=!c.channelId?"":nr?`<div class="card ${nr.enabled&&nr.timesEnabled?"":"warning"}"><strong>🌙 Nachtruhe:</strong> ${nr.enabled&&nr.timesEnabled?`Der Zählkanal ist von ${esc(nr.closeTime)} bis ${esc(nr.openTime)} Uhr geschlossen. In dieser Zeit pausiert das Spiel, der Zählstand bleibt stehen.`:`Für den Zählkanal gibt es ein Profil (${esc(nr.closeTime)}–${esc(nr.openTime)} Uhr), aber ${nr.timesEnabled?"das Profil ist ausgeschaltet":"die Kanal-Zeitsteuerung ist aus"}. Nachts kann dann weiter geschrieben werden.`}${hasCapability("discord.channel-times.view")&&moduleEnabledUi("discordChannelTimes")?' <button type="button" class="secondary" id="countingOpenTimes">Kanalzeiten öffnen</button>':""}</div>`
+   :`<div class="card warning"><strong>🌙 Keine Nachtruhe eingerichtet.</strong> Für den Zählkanal gibt es noch kein Profil unter Discord → Server → Kanalzeiten. Ohne Profil kann dort auch nachts geschrieben werden.${hasCapability("discord.channel-times.view")&&moduleEnabledUi("discordChannelTimes")?' <button type="button" class="secondary" id="countingOpenTimes">Kanalzeiten öffnen</button>':""}</div>`;
+  const reasonLabel={wrong_number:"falsche Zahl",same_user:"zweimal hintereinander",text:"keine Zahl"};
+  const evLabel=e=>e.type==="reset"?`Reihe gerissen bei ${esc(String(e.expected))} (${esc(reasonLabel[e.reason]||e.reason)}), erreicht: ${esc(String(e.reachedCount))}`:e.type==="error"?`Fehler bei ${esc(String(e.expected))} (${esc(reasonLabel[e.reason]||e.reason)})`:e.type==="deleted"?`Zahl ${esc(String(e.count))} gelöscht`:e.type==="edited"?`Zahl ${esc(String(e.count))} bearbeitet`:e.type==="set"?`Zählstand auf ${esc(String(e.count))} gesetzt${e.actor?` von ${esc(e.actor)}`:""}`:esc(e.type);
+  const ta=(id,label,val)=>`<label>${label}<textarea id="${id}" rows="2" ${dis}>${esc(val||"")}</textarea></label>`;
+  root.innerHTML=`<div class="title"><div><h2>Discord · Zählspiel</h2><p class="hint">In einem festen Kanal wird reihum hochgezählt. Richtige Zahlen bekommen ${esc(c.successEmoji||"✅")}, Fehler ${esc(c.errorEmoji||"❌")}.</p></div><button id="countingRefresh" type="button" class="secondary">Aktualisieren</button></div>
+  ${pauseText?`<div class="card warning"><strong>Pausiert:</strong> ${esc(pauseText)}</div>`:""}
+  <div class="dashboard-kpis">
+   <div class="dashboard-kpi"><strong>${esc(String(st.current||0))}</strong><span>Aktueller Stand</span><small>nächste Zahl: ${esc(String((st.current||0)+1))}</small></div>
+   <div class="dashboard-kpi"><strong>${esc(String(st.record||0))}</strong><span>Rekord</span><small>${st.recordAt?esc(discordFormatTime(st.recordAt)):"–"}</small></div>
+   <div class="dashboard-kpi"><strong>${esc(String(st.totalCorrect||0))}</strong><span>Richtige Zahlen</span><small>insgesamt</small></div>
+   <div class="dashboard-kpi"><strong>${esc(String(st.totalErrors||0))}</strong><span>Fehler</span><small>insgesamt</small></div>
+  </div>
+  <div class="card"><h3>Einstellungen</h3>
+   <label class="toggle-row"><input id="countingEnabled" type="checkbox" ${c.enabled?"checked":""} ${dis}><span>Zählspiel aktiv</span></label>
+   <label>Zählkanal<select id="countingChannel" ${dis}><option value="">Bitte Kanal wählen</option>${chOpts}${c.channelId&&!channels.some(x=>x.id===c.channelId)?`<option value="${esc(c.channelId)}" selected>Gespeicherter Kanal ${esc(c.channelId)}</option>`:""}</select></label>
+   <label>Bei einem Fehler<select id="countingOnError" ${dis}><option value="reset" ${c.onError!=="continue"?"selected":""}>Neustart – es geht wieder bei 1 los</option><option value="continue" ${c.onError==="continue"?"selected":""}>Weiterzählen – nur ❌, die erwartete Zahl bleibt</option></select></label>
+   <label class="check"><input id="countingSameUser" type="checkbox" ${c.allowSameUserTwice?"checked":""} ${dis}> Dieselbe Person darf zweimal hintereinander zählen</label>
+   <label class="check"><input id="countingTextError" type="checkbox" ${c.textCountsAsError!==false?"checked":""} ${dis}> Text statt Zahl zählt als Fehler (sonst nur ❌, die Reihe läuft weiter)</label>
+   <div class="grid two"><label>Reaktion richtig<input id="countingSuccessEmoji" value="${esc(c.successEmoji||"✅")}" maxlength="60" ${dis}></label><label>Reaktion falsch<input id="countingErrorEmoji" value="${esc(c.errorEmoji||"❌")}" maxlength="60" ${dis}></label></div>
+   <p class="hint">Nachrichten, die keine Zahl sind, werden nicht gelöscht, sondern nur mit ❌ markiert. Wortfilter und Discord-Moderation greifen im Zählkanal wie überall; vom Filter gelöschte Nachrichten werden nicht gewertet.</p>
+  </div>
+  ${nightCard}
+  <div class="card"><h3>Meldungen im Kanal</h3>
+   <p class="hint">Variablen: {user}, {expected} (erwartete Zahl), {count} (zuletzt richtige Zahl), {next}, {record}, {got} (geschriebene Zahl).</p>
+   <label class="check"><input id="countingAnnounceErrors" type="checkbox" ${c.announceErrors!==false?"checked":""} ${dis}> Fehler im Kanal melden</label>
+   ${ta("countingResetMsg","Neustart: falsche Zahl",c.resetMessage)}
+   ${ta("countingResetSameMsg","Neustart: zweimal hintereinander",c.resetSameUserMessage)}
+   ${ta("countingContinueMsg","Weiterzählen: falsche Zahl",c.continueMessage)}
+   ${ta("countingContinueSameMsg","Weiterzählen: zweimal hintereinander",c.continueSameUserMessage)}
+   <label class="check"><input id="countingAnnounceRemoved" type="checkbox" ${c.announceRemoved!==false?"checked":""} ${dis}> Melden, wenn die zuletzt gezählte Zahl gelöscht oder bearbeitet wird</label>
+   ${ta("countingRemovedMsg","Hinweis bei gelöschter/bearbeiteter Zahl",c.removedMessage)}
+  </div>
+  ${canEdit?`<div class="actions"><button id="countingSave" type="button">Zählspiel speichern</button></div>
+  <div class="card"><h3>Zählstand korrigieren</h3><p class="hint">Zum Beispiel nach einer Panne. Die nächste Zahl ist dann der gesetzte Wert + 1.</p>
+   <div class="row wrap"><label>Neuer Stand<input id="countingSetValue" type="number" min="0" max="999999999" value="${esc(String(st.current||0))}"></label><label class="check"><input id="countingSetAnnounce" type="checkbox" checked> im Kanal ankündigen</label></div>
+   <div class="actions"><button id="countingSet" type="button" class="secondary">Stand setzen</button><button id="countingResetRecord" type="button" class="secondary danger-outline">Rekord zurücksetzen</button></div></div>`:""}
+  <div class="card"><h3>Verlauf</h3><div class="channel-time-events">${(st.events||[]).length?(st.events||[]).slice(0,30).map(e=>`<div class="channel-time-event"><time>${esc(discordFormatTime(e.at))}</time><strong>${e.userId?`ID ${esc(e.userId)}`:"Control Center"}</strong><span>${evLabel(e)}</span></div>`).join(""):'<span class="hint">Noch keine Fehler oder Korrekturen.</span>'}</div></div>
+  <div class="card"><p class="hint">Der Bot braucht im Zählkanal: Kanal ansehen, Nachrichten senden, Nachrichtenverlauf lesen und Reaktionen hinzufügen.</p></div>`;
+  $("countingRefresh")?.addEventListener("click",()=>renderDiscordCounting());
+  $("countingOpenTimes")?.addEventListener("click",()=>openNavTab("discordChannelTimes",{persist:true}));
+  const send=async(path,method,body,okText)=>{const rr=await fetch(path,{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(body||{})}),j=await rr.json().catch(()=>({}));if(!rr.ok)throw Error(j.error||"Aktion fehlgeschlagen.");showToast(okText,"success");renderDiscordCounting();};
+  $("countingSave")?.addEventListener("click",()=>send("/api/discord/counting/config","PUT",{
+   enabled:$("countingEnabled").checked,channelId:$("countingChannel").value||null,onError:$("countingOnError").value,
+   allowSameUserTwice:$("countingSameUser").checked,textCountsAsError:$("countingTextError").checked,
+   successEmoji:$("countingSuccessEmoji").value,errorEmoji:$("countingErrorEmoji").value,
+   announceErrors:$("countingAnnounceErrors").checked,announceRemoved:$("countingAnnounceRemoved").checked,
+   resetMessage:$("countingResetMsg").value,resetSameUserMessage:$("countingResetSameMsg").value,
+   continueMessage:$("countingContinueMsg").value,continueSameUserMessage:$("countingContinueSameMsg").value,removedMessage:$("countingRemovedMsg").value
+  },"Zählspiel gespeichert.").catch(e=>showToast(e.message,"error",6000)));
+  $("countingSet")?.addEventListener("click",async()=>{
+   const v=Number($("countingSetValue").value);
+   if(!Number.isSafeInteger(v)||v<0)return showToast("Bitte eine ganze Zahl ab 0 eingeben.","warning");
+   const ok=await askConfirm({title:"Zählstand setzen",text:`Zählstand auf ${v} setzen? Die nächste Zahl ist dann ${v+1}.`,confirmLabel:"SETZEN",cancelLabel:"ABBRECHEN",danger:false});if(!ok)return;
+   send("/api/discord/counting/action","POST",{action:"set",value:v,announce:$("countingSetAnnounce").checked},"Zählstand gesetzt.").catch(e=>showToast(e.message,"error",6000));
+  });
+  $("countingResetRecord")?.addEventListener("click",async()=>{
+   const ok=await askConfirm({title:"Rekord zurücksetzen",text:"Der Rekord wird auf den aktuellen Stand gesetzt. Das lässt sich nicht rückgängig machen.",confirmLabel:"ZURÜCKSETZEN",cancelLabel:"ABBRECHEN",danger:true});if(!ok)return;
+   send("/api/discord/counting/action","POST",{action:"reset_record"},"Rekord zurückgesetzt.").catch(e=>showToast(e.message,"error",6000));
   });
  }catch(e){root.innerHTML=`<div class="card error">${esc(e.message)}</div>`;}
 }

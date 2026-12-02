@@ -194,6 +194,14 @@ Pro Profil: **Jetzt schließen**, **Jetzt öffnen**, **Automatik fortsetzen**. E
 
 Dateien: `discord-data/channel-times-config.json` und `discord-data/channel-times-state.json`.
 
+### Zählspiel und Nachtruhe
+
+Das Zählspiel (**Minigame → Zählspiel**, Modul „Zählspiel“, standardmäßig aus) läuft in einem eigenen Textkanal, den du selbst anlegst, am besten in der Kategorie mit den Plauderkanälen. Mitglieder zählen reihum hoch; der Bot reagiert mit ✅ oder ❌. Bei einem Fehler gilt wahlweise **Neustart** (zurück auf 1) oder **Weiterzählen** (die erwartete Zahl bleibt). Text wird nicht gelöscht, sondern nur mit ❌ markiert; Wortfilter und Moderation greifen wie überall.
+
+Das Zählspiel hat keine eigene Zeitsteuerung: Trage den Zählkanal hier unter Kanalzeiten als Profil ein. Solange der Zählkanal geschlossen ist oder der Wartungs- oder Notfallmodus läuft, wertet das Spiel nichts, auch keine Nachrichten von Rollen, die weiter schreiben dürfen. Der Zählstand bleibt über Nacht stehen. Der Bot braucht im Zählkanal: Kanal ansehen, Nachrichten senden, Nachrichtenverlauf lesen, Reaktionen hinzufügen.
+
+Gespeichert wird in den Dokumenten `counting-config` und `counting-state` (ohne Datenbank: `discord-data/counting-config.json`, `discord-data/counting-state.json`).
+
 ## 9. Meldesystem (Ticket Center)
 
 Der Bot registriert beim Start automatisch **Apps → Nachricht melden**, **Apps → User melden** und `/melden`. Zusätzlich kannst du unter **Discord → Meldungen → Meldesystem einrichten** einen dauerhaften Melden-Button in einem Textkanal veröffentlichen.
