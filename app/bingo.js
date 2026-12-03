@@ -1,8 +1,9 @@
 "use strict";
 // 9.31.0 · Stream-Bingo: Raster mit Ereignissen (3x3 bis 5x5), Felder werden per Chat-Befehl (!1a, !2c …) oder im
 // Control Center markiert, Overlay per SSE. Aufbau wie app/subathon.js (Zustand als Dokument, serialisierte Schreibvorgänge).
-// Teil 1: Markieren nur durch Broadcaster/Mods (optional VIPs). Abstimmung und Vorschlag mit Bestätigung folgen in 9.31.1,
-// die Punkte-Belohnung in 9.31.2.
+// 9.31.0: Markieren durch Broadcaster/Mods (optional VIPs).
+// 9.31.1: Markier-Modi „Abstimmung“ (N verschiedene Zuschauer in X Sekunden) und „Vorschlag + Bestätigung“ (!ok1a / Klick),
+//         Pause pro Zuschauer. Mods markieren in jedem Modus sofort. Die Punkte-Belohnung folgt in 9.31.2.
 const fs = require("fs");
 const crypto = require("crypto");
 const { createSseLimiter, rejectTooMany } = require("../shared/sse-limits");
@@ -11,14 +12,14 @@ const SIZES = Object.freeze([3, 4, 5]);
 const LETTERS = "abcde";
 const MAX_TEXT = 60;
 const MAX_TEMPLATES = 30;
-const MARK_MODES = Object.freeze(["mods"]); // 9.31.1: "vote", "suggest"
+const MARK_MODES = Object.freeze(["mods", "vote", "suggest"]);
 const CHAT_REPLIES = Object.freeze(["off", "bingo", "all"]);
 
 const DEFAULT_OVERLAY = Object.freeze({
   scale: 100, cellOpacity: 92, cellColor: "#1c1c1f", markColor: "#62d38f", textColor: "#ffffff", markTextColor: "#0f2a1a",
   showTitle: true, showCoords: true, showMarker: false, hideWhenIdle: true
 });
-const DEFAULT_CONFIG = Object.freeze({ markMode: "mods", allowVip: false, chatReplies: "bingo", bot: "", overlay: DEFAULT_OVERLAY });
+const DEFAULT_CONFIG = Object.freeze({ markMode: "mods", allowVip: false, chatReplies: "bingo", bot: "", voteThreshold: 3, voteWindowSeconds: 60, suggestExpireSeconds: 120, userCooldownSeconds: 10, overlay: DEFAULT_OVERLAY });
 
 const coordOf = (i, size) => `${Math.floor(i / size) + 1}${LETTERS[i % size].toUpperCase()}`;
 function indexOf(coord, size) {
@@ -50,7 +51,7 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
   const atomicWrite = (p, obj) => { const tmp = `${p}.tmp-${process.pid}-${Date.now()}`; fs.writeFileSync(tmp, JSON.stringify(obj, null, 2)); fs.renameSync(tmp, p); };
 
   const emptyCells = (size) => Array.from({ length: size * size }, () => ({ text: "", joker: false, marked: false, markedBy: null, markedAt: null }));
-  const defaultBoard = () => ({ id: newId("bb"), title: "Stream-Bingo", size: 4, cells: emptyCells(4), status: "draft", startedAt: null, endedAt: null, lines: [], blackout: false, lastEvent: null });
+  const defaultBoard = () => ({ id: newId("bb"), title: "Stream-Bingo", size: 4, cells: emptyCells(4), status: "draft", startedAt: null, endedAt: null, lines: [], blackout: false, lastEvent: null, pending: {}, cooldowns: {} });
 
   function normalizeOverlay(o) {
     const x = { ...DEFAULT_OVERLAY, ...(o && typeof o === "object" ? o : {}) };
@@ -68,6 +69,10 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
       allowVip: x.allowVip === true,
       chatReplies: CHAT_REPLIES.includes(x.chatReplies) ? x.chatReplies : "bingo",
       bot: text(x.bot, 64),
+      voteThreshold: clampInt(x.voteThreshold, 2, 50, 3),
+      voteWindowSeconds: clampInt(x.voteWindowSeconds, 10, 600, 60),
+      suggestExpireSeconds: clampInt(x.suggestExpireSeconds, 15, 900, 120),
+      userCooldownSeconds: clampInt(x.userCooldownSeconds, 0, 300, 10),
       overlay: normalizeOverlay(x.overlay)
     };
   }
@@ -76,6 +81,17 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
     if (Array.isArray(list)) for (let i = 0; i < out.length; i++) {
       const c = list[i]; if (!c || typeof c !== "object") continue;
       out[i] = { text: text(c.text), joker: c.joker === true, marked: c.marked === true || c.joker === true, markedBy: c.markedBy ? text(c.markedBy, 40) : null, markedAt: c.markedAt || null };
+    }
+    return out;
+  }
+  // 9.31.1: offene Stimmen/Vorschläge je Feld: { "<index>": { kind: "vote"|"suggest", users: [{id,name,at}], since, until } }
+  function normalizePending(p, n) {
+    const out = {};
+    if (!p || typeof p !== "object" || Array.isArray(p)) return out;
+    for (const [k, v] of Object.entries(p)) {
+      const i = Number(k);
+      if (!Number.isInteger(i) || i < 0 || i >= n || !v || typeof v !== "object" || !["vote", "suggest"].includes(v.kind)) continue;
+      out[i] = { kind: v.kind, users: (Array.isArray(v.users) ? v.users : []).filter(u => u && u.id).slice(0, 60).map(u => ({ id: String(u.id), name: text(u.name, 40), at: u.at || null })), since: v.since || null, until: v.until || null };
     }
     return out;
   }
@@ -88,7 +104,8 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
       status: ["draft", "running", "ended"].includes(b.status) ? b.status : "draft",
       startedAt: b.startedAt || null, endedAt: b.endedAt || null,
       lines: Array.isArray(b.lines) ? b.lines.filter(k => typeof k === "string").slice(0, 20) : [],
-      blackout: b.blackout === true, lastEvent: b.lastEvent && typeof b.lastEvent === "object" ? b.lastEvent : null
+      blackout: b.blackout === true, lastEvent: b.lastEvent && typeof b.lastEvent === "object" ? b.lastEvent : null,
+      pending: normalizePending(b.pending, size * size), cooldowns: b.cooldowns && typeof b.cooldowns === "object" && !Array.isArray(b.cooldowns) ? b.cooldowns : {}
     };
   }
   function normalizeTemplate(t) {
@@ -134,16 +151,36 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
   }
   const evt = (b, type, extra = {}) => { b.lastEvent = { id: newId("be"), type, at: nowIso(), ...extra }; return b.lastEvent; };
 
+  // ── Offene Stimmen und Vorschläge (9.31.1) ──
+  const ms = (iso) => new Date(iso || 0).getTime();
+  function prunePending(s, at = Date.now()) {
+    const b = s.board, win = s.config.voteWindowSeconds * 1000;
+    for (const [k, p] of Object.entries(b.pending)) {
+      if (b.cells[k]?.marked) { delete b.pending[k]; continue; }
+      if (p.kind === "vote") {
+        p.users = p.users.filter(u => ms(u.at) >= at - win);
+        if (!p.users.length) { delete b.pending[k]; continue; }
+        p.until = new Date(Math.min(...p.users.map(u => ms(u.at))) + win).toISOString();
+      } else if (ms(p.until) <= at) delete b.pending[k];
+    }
+    const cd = s.config.userCooldownSeconds * 1000;
+    for (const [id, t] of Object.entries(b.cooldowns)) if (ms(t) < at - Math.max(cd, 1000)) delete b.cooldowns[id];
+  }
+  function pendingView(s, i) {
+    const p = s.board.pending[i]; if (!p || ms(p.until) <= Date.now()) return null;
+    return p.kind === "vote" ? { kind: "vote", count: p.users.length, needed: s.config.voteThreshold, until: p.until } : { kind: "suggest", by: p.users[0]?.name || "", until: p.until };
+  }
+
   // ── Öffentlicher Zustand (Overlay) ──
   function publicStateFrom(s) {
     const b = s.board, o = s.config.overlay;
     return {
       exists: true, status: b.status, title: b.title, size: b.size,
-      cells: b.cells.map((c, i) => ({ coord: coordOf(i, b.size), text: c.text, marked: c.marked, joker: c.joker })),
+      cells: b.cells.map((c, i) => ({ coord: coordOf(i, b.size), text: c.text, marked: c.marked, joker: c.joker, pending: pendingView(s, i) })),
       lines: linesOf(b.size).filter(l => b.lines.includes(l.key)).map(l => ({ key: l.key, cells: l.cells })),
       blackout: b.blackout,
       lastEvent: b.lastEvent ? { ...b.lastEvent, by: o.showMarker ? b.lastEvent.by || null : null } : null,
-      overlay: o, serverNow: nowIso()
+      markMode: s.config.markMode, overlay: o, serverNow: nowIso()
     };
   }
   function broadcast(state = null) {
@@ -174,7 +211,7 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
   const canManage = (role) => role.broadcaster || role.moderator;
 
   // Markieren/Entfernen (gemeinsam für Chat und Control Center). Rückgabe: { ok, changed, coord, ... }
-  function applyMark(s, index, marked, actor, source) {
+  function applyMark(s, index, marked, actor, source, users = null) {
     const b = s.board;
     if (b.status !== "running") return { ok: false, error: "Das Bingo läuft nicht." };
     if (index < 0 || index >= b.cells.length) return { ok: false, error: "Unbekanntes Feld." };
@@ -185,14 +222,15 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
     const r = recompute(b);
     const result = { ok: true, changed: true, coord, text: cell.text, added: r.added.map(l => l.label), blackout: r.blackoutNew };
     evt(b, r.blackoutNew ? "blackout" : r.added.length ? "bingo" : marked ? "mark" : "unmark", { coord, cell: index, by: actor, lines: r.added.map(l => l.key) });
-    logEntry(s, { action: marked ? "mark" : "unmark", coord, user: actor, source, bingo: result.added, blackout: result.blackout });
+    delete b.pending[index];
+    logEntry(s, { action: marked ? "mark" : "unmark", coord, user: actor, source, users: users || undefined, bingo: result.added, blackout: result.blackout });
     result.chat = marked ? bingoText(b, { added: r.added, blackout: r.blackoutNew }) : "";
     return result;
   }
   function resetMarks(s) {
     const b = s.board;
     for (const c of b.cells) if (!c.joker) { c.marked = false; c.markedBy = null; c.markedAt = null; } else { c.marked = true; }
-    b.lines = []; b.blackout = false; recompute(b);
+    b.lines = []; b.blackout = false; b.pending = {}; b.cooldowns = {}; recompute(b);
   }
 
   // Befehle, die gerade gelten (nur solange ein Bingo läuft). Feste Befehle anderer Module haben Vorrang.
@@ -201,15 +239,17 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
       if (!isActive()) return [];
       const s = read(); if (s.board.status !== "running") return [];
       const f = fieldCommands(s.board.size);
-      return ["!bingo", "!bingoreset", ...f, ...f.map(x => `!un${x.slice(1)}`)];
+      // 5×5 im Vorschlagsmodus: 2 + 3 × 25 = 77 Befehle; der Bot übernimmt höchstens 100 aus allen Modulen.
+      return ["!bingo", "!bingoreset", ...f, ...f.map(x => `!un${x.slice(1)}`), ...(s.config.markMode === "suggest" ? f.map(x => `!ok${x.slice(1)}`) : [])];
     } catch { return []; }
   }
 
   async function handleChat(ev, message) {
     const cmd = (String(message || "").trim().split(/\s+/)[0] || "").toLowerCase();
-    if (!/^!(un)?[1-5][a-e]$|^!bingo$|^!bingoreset$/.test(cmd)) return false;
+    if (!/^!(un|ok)?[1-5][a-e]$|^!bingo$|^!bingoreset$/.test(cmd)) return false;
     const msgId = String(ev?.message_id || "");
     const user = text(ev?.chatter_user_name || ev?.chatter_user_login || "Zuschauer", 40);
+    const userId = String(ev?.chatter_user_id || ev?.chatter_user_login || user);
     const ch = await Promise.resolve().then(() => channelId()).catch(() => "");
     const role = roleOf(ev, ch);
     return transact(async (s) => {
@@ -218,7 +258,7 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
       if (b.status !== "running") return false;
       if (cmd === "!bingo") {
         const marked = b.cells.filter(c => c.marked).length;
-        chat(s, `🎯 ${b.title}: ${marked}/${b.cells.length} Felder markiert${b.lines.length ? `, ${b.lines.length}× Bingo` : ""}. Felder werden mit ${fieldCommands(b.size)[0]} bis ${fieldCommands(b.size).slice(-1)[0]} markiert${s.config.markMode === "mods" ? " (nur Mods)" : ""}.`);
+        chat(s, `🎯 ${b.title}: ${marked}/${b.cells.length} Felder markiert${b.lines.length ? `, ${b.lines.length}× Bingo` : ""}. Felder: ${fieldCommands(b.size)[0]} bis ${fieldCommands(b.size).slice(-1)[0]}${s.config.markMode === "mods" ? " (nur Mods)" : s.config.markMode === "vote" ? ` (${s.config.voteThreshold} Stimmen in ${s.config.voteWindowSeconds} s)` : " (Vorschlag, Mods bestätigen)"}.`);
         return true;
       }
       if (cmd === "!bingoreset") {
@@ -228,15 +268,57 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
         if (s.config.chatReplies === "all") chat(s, "🔄 Bingo zurückgesetzt, alle Felder sind wieder offen.");
         return true;
       }
-      const un = cmd.startsWith("!un"), coord = cmd.slice(un ? 3 : 1);
-      const idx = indexOf(coord, b.size);
+      const prefix = cmd.startsWith("!un") ? "un" : cmd.startsWith("!ok") ? "ok" : "";
+      const idx = indexOf(cmd.slice(1 + prefix.length), b.size);
       if (idx < 0) return true;
-      if (un ? !canManage(role) : !canMarkDirect(s, role)) return true; // 9.31.0: Zuschauer werden still ignoriert (Abstimmung folgt in 9.31.1)
-      const r = applyMark(s, idx, !un, user, "chat");
-      if (r.changed) {
-        if (r.chat) chat(s, r.chat);
-        else if (s.config.chatReplies === "all") chat(s, un ? `↩️ Feld ${r.coord} wieder offen.` : `✅ Feld ${r.coord} markiert: ${r.text || "—"}`);
+      prunePending(s);
+      const announce = (r, verb) => { if (!r.changed) return; if (r.chat) chat(s, r.chat); else if (s.config.chatReplies === "all") chat(s, verb === "un" ? `↩️ Feld ${r.coord} wieder offen.` : `✅ Feld ${r.coord} markiert: ${r.text || "—"}`); };
+      if (prefix === "un" || prefix === "ok") {
+        if (!canManage(role)) return true;
+        const p = b.pending[idx];
+        if (prefix === "un" && !b.cells[idx].marked && p) { // offene Stimmen/Vorschlag verwerfen
+          delete b.pending[idx]; logEntry(s, { action: "reject", coord: coordOf(idx, b.size), user, source: "chat" });
+          if (s.config.chatReplies !== "off" && p.kind === "suggest") chat(s, `❌ Vorschlag ${coordOf(idx, b.size)} abgelehnt.`);
+          return true;
+        }
+        if (prefix === "ok") {
+          if (!p || p.kind !== "suggest") return true;
+          const r = applyMark(s, idx, true, user, "suggest", p.users.map(u => ({ id: u.id, name: u.name })));
+          if (r.changed) { if (r.chat) chat(s, r.chat); else if (s.config.chatReplies !== "off") chat(s, `✅ ${r.coord} bestätigt (Vorschlag von ${p.users[0]?.name || "?"}): ${r.text || "—"}`); }
+          return true;
+        }
+        announce(applyMark(s, idx, false, user, "chat"), "un");
+        return true;
       }
+      if (canMarkDirect(s, role)) { announce(applyMark(s, idx, true, user, "chat"), ""); return true; }
+      // Zuschauer: je nach Modus Stimme oder Vorschlag, sonst still ignorieren.
+      const mode = s.config.markMode;
+      if (mode === "mods" || b.cells[idx].marked) return true;
+      const at = Date.now(), cd = s.config.userCooldownSeconds * 1000;
+      if (cd && b.cooldowns[userId] && ms(b.cooldowns[userId]) > at - cd) return true;
+      b.cooldowns[userId] = new Date(at).toISOString();
+      const coord = coordOf(idx, b.size);
+      if (mode === "vote") {
+        const p = b.pending[idx] || (b.pending[idx] = { kind: "vote", users: [], since: nowIso(), until: null });
+        if (p.users.some(u => u.id === userId)) return true;
+        p.users.push({ id: userId, name: user, at: new Date(at).toISOString() });
+        prunePending(s, at);
+        if (p.users.length >= s.config.voteThreshold) {
+          const names = p.users.map(u => u.name);
+          const label = `${names.slice(0, 3).join(", ")}${names.length > 3 ? ` +${names.length - 3}` : ""}`;
+          announce(applyMark(s, idx, true, label, "vote", p.users.map(u => ({ id: u.id, name: u.name }))), "");
+        } else {
+          evt(b, "vote", { coord, cell: idx, by: user, count: p.users.length, needed: s.config.voteThreshold });
+          if (s.config.chatReplies === "all") chat(s, `🗳️ ${coord}: ${p.users.length}/${s.config.voteThreshold} Stimmen`);
+        }
+        return true;
+      }
+      // mode === "suggest": der erste Vorschlag zählt, bis er bestätigt, abgelehnt oder abgelaufen ist.
+      if (b.pending[idx]) return true;
+      b.pending[idx] = { kind: "suggest", users: [{ id: userId, name: user, at: new Date(at).toISOString() }], since: nowIso(), until: new Date(at + s.config.suggestExpireSeconds * 1000).toISOString() };
+      evt(b, "suggest", { coord, cell: idx, by: user });
+      logEntry(s, { action: "suggest", coord, user, source: "chat" });
+      if (s.config.chatReplies !== "off") chat(s, `💡 Vorschlag ${coord} („${b.cells[idx].text || "—"}“) von ${user}. Mods bestätigen mit !ok${coord.toLowerCase()} oder lehnen mit !un${coord.toLowerCase()} ab.`);
       return true;
     });
   }
@@ -249,11 +331,12 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
       lineLabels: linesOf(s.board.size).filter(l => s.board.lines.includes(l.key)).map(l => l.label),
       templates: s.templates.map(t => ({ id: t.id, name: t.name, size: t.size, title: t.title, savedAt: t.savedAt })),
       log: s.log.slice(-100).reverse(),
-      commands: { fields: `${fieldCommands(s.board.size)[0]} … ${fieldCommands(s.board.size).slice(-1)[0]}`, undo: "!un1a …", reset: "!bingoreset", info: "!bingo" },
+      pending: Object.keys(s.board.pending).map(Number).sort((a, b) => a - b).map(i => ({ index: i, coord: coordOf(i, s.board.size), text: s.board.cells[i].text, ...pendingView(s, i), users: s.board.pending[i].users.map(u => u.name) })).filter(x => x.kind),
+      commands: { fields: `${fieldCommands(s.board.size)[0]} … ${fieldCommands(s.board.size).slice(-1)[0]}`, undo: "!un1a …", confirm: "!ok1a …", reset: "!bingoreset", info: "!bingo" },
       overlayUrl: base ? `${base}/bingo/overlay` : "/bingo/overlay"
     };
   }
-  const getAdminState = () => adminStateFrom(read());
+  const getAdminState = () => { const s = read(); prunePending(s); return adminStateFrom(s); };
   const getPublicState = () => publicStateFrom(read());
   const isRunning = () => { try { return read().board.status === "running"; } catch { return false; } };
 
@@ -270,7 +353,8 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
         cells[i] = { text: text(src.text), joker, marked: joker || (b.status === "running" && !!old?.marked), markedBy: old?.marked && !joker ? old.markedBy : null, markedAt: old?.marked && !joker ? old.markedAt : null };
       }
       b.title = text(body?.title, 80) || "Stream-Bingo"; b.size = size; b.cells = cells;
-      if (b.status !== "running") { b.lines = []; b.blackout = false; }
+      if (b.status !== "running") { b.lines = []; b.blackout = false; b.pending = {}; }
+      else for (const k of Object.keys(b.pending)) if (cells[k]?.joker) delete b.pending[k];
       recompute(b);
       audit(actor, "bingo.board", { section: "bingo", size, status: b.status });
       return adminStateFrom(s);
@@ -278,7 +362,9 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
   }
   function updateConfig(body, actor) {
     return transact(async (s) => {
+      const before = s.config.markMode;
       s.config = normalizeConfig({ ...s.config, ...(body || {}), overlay: { ...s.config.overlay, ...((body && body.overlay) || {}) } });
+      if (s.config.markMode !== before) s.board.pending = {}; // offene Stimmen/Vorschläge gehören zum alten Modus
       audit(actor, "bingo.config", { section: "bingo", markMode: s.config.markMode, chatReplies: s.config.chatReplies });
       return adminStateFrom(s);
     });
@@ -295,7 +381,7 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
         logEntry(s, { action: "start", user: actor, source: "web" });
       } else if (name === "end") {
         if (b.status !== "running") throw new Error("Das Bingo läuft nicht.");
-        b.status = "ended"; b.endedAt = nowIso(); evt(b, "end"); logEntry(s, { action: "end", user: actor, source: "web" });
+        b.status = "ended"; b.endedAt = nowIso(); b.pending = {}; evt(b, "end"); logEntry(s, { action: "end", user: actor, source: "web" });
       } else if (name === "reopen") {
         if (b.status !== "ended") throw new Error("Nur ein beendetes Bingo kann fortgesetzt werden.");
         b.status = "running"; b.endedAt = null; evt(b, "start"); logEntry(s, { action: "reopen", user: actor, source: "web" });
@@ -309,6 +395,12 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
         const r = applyMark(s, idx, name === "mark", actor, "web");
         if (!r.ok) throw new Error(r.error);
         if (r.changed && r.chat) chat(s, r.chat);
+      } else if (name === "confirm" || name === "reject") {
+        prunePending(s);
+        const idx = clampInt(body?.index, -1, 24, -1), p = b.pending[idx];
+        if (!p) throw new Error("Für dieses Feld gibt es keinen offenen Vorschlag (mehr).");
+        if (name === "reject") { delete b.pending[idx]; logEntry(s, { action: "reject", coord: coordOf(idx, b.size), user: actor, source: "web" }); }
+        else { const r = applyMark(s, idx, true, actor, p.kind === "vote" ? "vote" : "suggest", p.users.map(u => ({ id: u.id, name: u.name }))); if (!r.ok) throw new Error(r.error); if (r.changed && r.chat) chat(s, r.chat); }
       } else if (name === "shuffle") {
         if (b.status === "running") throw new Error("Mischen geht nur, solange das Bingo nicht läuft.");
         const free = b.cells.map((c, i) => (c.joker ? -1 : i)).filter(i => i >= 0);

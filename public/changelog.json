@@ -1,6 +1,18 @@
 {
   "versions": [
     {
+      "version": "9.31.1",
+      "date": "2026-12-04",
+      "title": "Stream-Bingo: Abstimmung und Vorschläge",
+      "changes": [
+        "Neu: Markier-Modus „Abstimmung“. Ein Feld wird grün, sobald eine einstellbare Zahl verschiedener Zuschauer (2 bis 50) es innerhalb eines Zeitfensters (10 bis 600 Sekunden) im Chat nennt. Das Overlay zeigt den Zwischenstand am Feld, z. B. 2/3.",
+        "Neu: Markier-Modus „Vorschlag aus dem Chat, Mods bestätigen“. Der erste Zuschauer, der ein Feld nennt, schlägt es vor; das Feld blinkt im Overlay. Mods bestätigen mit !ok1a usw. oder lehnen mit !un1a ab; beides geht auch im Control Center. Der Vorschlag verfällt nach einstellbarer Zeit (15 bis 900 Sekunden). Der Bot meldet neue Vorschläge im Chat, sofern Chat-Antworten nicht ausgeschaltet sind.",
+        "In beiden Modi markieren Broadcaster und Mods (und auf Wunsch VIPs) weiterhin sofort.",
+        "Neu: Pause pro Zuschauer (0 bis 300 Sekunden), damit niemand viele Felder hintereinander nennt.",
+        "Das Protokoll zeigt, wer abgestimmt oder vorgeschlagen hat; diese Angaben nutzt später die Punkte-Belohnung (9.31.2)."
+      ]
+    },
+    {
       "version": "9.31.0",
       "date": "2026-12-04",
       "title": "Stream-Bingo (Teil 1)",

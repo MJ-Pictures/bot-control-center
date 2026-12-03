@@ -1,5 +1,5 @@
 // 9.31.0 · Bingo-Overlay (OBS-Browserquelle). Zustand kommt per SSE von /api/bingo/public/stream.
-let state = null, lastEventId = null, byTimer = null;
+let state = null, lastEventId = null, byTimer = null, offset = 0;
 const $ = id => document.getElementById(id);
 const root = document.documentElement.style;
 // Ältere Browser-Engines (OBS, Moblin) kennen color-mix() nicht, daher wird die Deckkraft hier eingerechnet.
@@ -18,10 +18,14 @@ function paint(s, animate) {
   const t = $("title"); t.textContent = s.title || ""; t.hidden = o.showTitle === false || !s.title;
   const inLine = new Set((s.lines || []).flatMap(l => l.cells));
   const grid = $("grid");
-  if (grid.children.length !== s.cells.length) { grid.innerHTML = ""; for (let i = 0; i < s.cells.length; i++) { const d = document.createElement("div"); d.className = "cell"; d.innerHTML = '<span class="co"></span><span class="tx"></span>'; grid.appendChild(d); } }
+  if (grid.children.length !== s.cells.length) { grid.innerHTML = ""; for (let i = 0; i < s.cells.length; i++) { const d = document.createElement("div"); d.className = "cell"; d.innerHTML = '<span class="co"></span><span class="pd"></span><span class="tx"></span>'; grid.appendChild(d); } }
   s.cells.forEach((c, i) => {
     const d = grid.children[i];
     d.classList.toggle("on", !!c.marked); d.classList.toggle("line", inLine.has(i));
+    // 9.31.1: offene Stimmen (2/3) und Vorschläge (?) bis zum Ablauf anzeigen
+    const p = c.pending && !c.marked && new Date(c.pending.until).getTime() > Date.now() + offset ? c.pending : null;
+    d.classList.toggle("vote", p?.kind === "vote"); d.classList.toggle("sugg", p?.kind === "suggest");
+    d.querySelector(".pd").textContent = p ? (p.kind === "vote" ? `${p.count}/${p.needed}` : "?") : "";
     d.querySelector(".co").textContent = o.showCoords === false ? "" : c.coord;
     d.querySelector(".tx").textContent = (c.joker && !c.text ? "Joker" : c.text).replace(/\//g, "/\u200b"); // Umbruch nach „/“ statt mitten im Wort
   });
@@ -39,7 +43,7 @@ function paint(s, animate) {
   }
   if (ev) lastEventId = ev.id;
 }
-function update(s, animate = true) { state = s; paint(s, animate); }
+function update(s, animate = true) { state = s; offset = new Date(s.serverNow || Date.now()).getTime() - Date.now(); paint(s, animate); }
 async function bootstrap() { try { const r = await fetch("/api/bingo/public/state", { cache: "no-store" }); update(await r.json(), false); } catch {} }
 function connect() {
   const es = new EventSource("/api/bingo/public/stream");
@@ -49,3 +53,4 @@ function connect() {
   es.onerror = () => { $("offline").style.display = "block"; first = true; };
 }
 bootstrap(); connect();
+setInterval(() => { if (state) paint(state, false); }, 1000); // abgelaufene Stimmen/Vorschläge ausblenden
