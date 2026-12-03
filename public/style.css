@@ -2494,3 +2494,11 @@ a.btn{display:inline-flex;align-items:center;justify-content:center}
 .bingo-edit-cell .checkline{font-size:12px;display:flex;gap:6px;align-items:center}
 .bingo-cell.pending{box-shadow:0 0 0 2px #62d38f}
 .bingo-pd{position:absolute;right:6px;top:4px;font-size:11px;padding:0 6px;border-radius:9px;background:#62d38f;color:#0f2a1a}
+
+/* 9.31.3: Discord-Zugriffsrechte */
+.access-diff{margin-top:6px;font-size:12px;line-height:1.5}
+.access-channels td{vertical-align:top}
+.access-channels tr.access-cat td{border-top:2px solid var(--border);padding-top:10px}
+.access-channels .diag-badge{display:inline-block;margin:0 4px 4px 0}
+.access-ow{margin:6px 0;font-size:12px;line-height:1.5}
+.access-channels .muted{opacity:.4}

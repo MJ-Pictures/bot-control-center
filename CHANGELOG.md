@@ -2,6 +2,15 @@
 
 Dieses Dokument wird aus `public/changelog.json` erzeugt, dem Protokoll, das auch die Oberfläche anzeigt. Die neueste Version steht oben.
 
+## 9.31.3 – 2026-12-04
+
+**Discord-Zugriffsrechte: verständliche Änderungen und Kanalübersicht**
+
+- Bei jeder geplanten Änderung steht jetzt, welches Recht sich wie ändern würde, z. B. „Reaktionen hinzufügen (Add Reactions): ❌ verboten → ✅ erlaubt“. Rechte heißen deutsch, der englische Name aus dem Discord-Client steht in Klammern.
+- Neu: „Ziele der Vorlage“. Kategorien (INFORMATIONEN, COMMUNITY, SOCIAL MEDIA, FUNKRAUM, INTERN) und Sprachkanäle (Warteraum, BwTalk) lassen sich im Control Center zuordnen oder abschalten; bisher kamen sie nur aus der Installation. Die Zuordnung ist Teil des Discord-Backups (Community & Ankündigungen).
+- Ein nicht gefundenes Ziel sperrt die Vorlage nicht mehr; es wird übersprungen und in der technischen Prüfung genannt („bereit mit Lücken“).
+- Neu: „Alle Kanäle“ – jede Kategorie und jeder Kanal des Servers mit den wirksamen Rechten für @everyone und die Freischaltrolle (sehen, schreiben, reagieren, verbinden, sprechen), ob er mit seiner Kategorie synchronisiert ist, ob die Vorlage ihn abdeckt, und allen Einträgen ausgeklappt. Hinweise bei Kanälen, die nicht synchronisiert sind oder die @everyone schon vor der Regelbestätigung sieht.
+
 ## 9.31.2 – 2026-12-04
 
 **Stream-Bingo: Belohnung mit Punkten**

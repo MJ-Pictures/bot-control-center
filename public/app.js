@@ -4459,21 +4459,47 @@ async function renderDiscordAccess(){
   const root=$("discordAccess"); if(!root)return;
   root.innerHTML=`<div class="card">Discord-Zugriffsrechte werden geprüft …</div>`;
   try{
-    const r=await fetch("/api/discord/access/preview",{cache:"no-store"});
+    const [r,rc]=await Promise.all([fetch("/api/discord/access/preview",{cache:"no-store"}),fetch("/api/discord/access/channels",{cache:"no-store"})]);
     const d=await r.json(); if(!r.ok)throw new Error(d.error||"Prüfung fehlgeschlagen.");
-    const changes=d.changes||[];
+    const ov=await rc.json().catch(()=>({}));
+    const changes=d.changes||[],admin=isGlobalAdmin();
+    // 9.31.3: Rechte deutsch mit englischem Namen aus dem Discord-Client; Zustand eines Rechts als Symbol.
+    const pl=x=>`${esc(x.de)}${x.en&&x.en!==x.de?` <small class="hint">(${esc(x.en)})</small>`:""}`;
+    const stateLabel={allow:"✅ erlaubt",deny:"❌ verboten",neutral:"➖ nicht gesetzt"};
+    const diffHtml=x=>x.changed&&x.diff?.length?`<div class="access-diff">${x.diff.map(f=>`<div>${pl(f)}: ${stateLabel[f.from]} → <strong>${stateLabel[f.to]}</strong></div>`).join("")}</div>`:(x.changed&&!x.previous?`<div class="access-diff">Für diese Rolle gibt es im Kanal noch keinen eigenen Eintrag; er wird angelegt.</div>`:"");
+    const statusText={ok:"✅ gefunden",missing:"❌ nicht gefunden",unset:"➖ nicht zugeordnet",off:"⏸ nicht verwenden"};
+    const cand=ov.candidates||{categories:[],voice:[]};
+    const targetRow=t=>{
+      if(t.fixed)return `<tr><td><strong>${esc(t.name)}</strong></td><td>${t.channelName?esc(t.channelName):(t.id?`<code>${esc(t.id)}</code>`:"–")}</td><td>${statusText[t.status]||t.status}</td><td class="hint">wird unter Freischaltung gewählt</td></tr>`;
+      const list=t.kind==="category"?cand.categories:cand.voice;
+      const opts=[`<option value="" ${!t.override?"selected":""}>Vorbelegung (${t.envId?esc(t.envId):"leer"})</option>`,`<option value="none" ${t.override==="none"?"selected":""}>nicht verwenden</option>`,...list.map(c=>`<option value="${esc(c.id)}" ${t.override===c.id?"selected":""}>${esc(c.name)}${c.parent?` (${esc(c.parent)})`:""}</option>`)].join("");
+      return `<tr><td><strong>${esc(t.name)}</strong><br><small class="hint">${t.kind==="category"?"Kategorie":"Sprachkanal"} · ${esc(t.env)}</small></td><td>${t.channelName?esc(t.channelName):(t.id?`<code>${esc(t.id)}</code>`:"–")}</td><td>${statusText[t.status]||t.status}</td><td><select data-access-target="${esc(t.key)}" ${admin?"":"disabled"}>${opts}</select></td></tr>`;
+    };
+    const capCell=c=>c?[c.view===true?"👁":c.view===false?"<span class=\"muted\">👁</span>":"",c.send!=null?(c.send?"✍️":"<s>✍️</s>"):"",c.react!=null?(c.react?"👍":"<s>👍</s>"):"",c.connect!=null?(c.connect?"🔊":"<s>🔊</s>"):"",c.speak!=null?(c.speak?"🎙":"<s>🎙</s>"):""].filter(Boolean).join(" "):"–";
+    const chRow=(c,isCat)=>`<tr class="${isCat?"access-cat":""}"><td>${isCat?"<strong>":""}${esc(c.name)}${isCat?"</strong>":""}<br><small class="hint">${esc(c.typeLabel)}${c.synced===true?" · synchron mit Kategorie":c.synced===false?" · eigene Rechte":""}</small></td>
+      <td>${c.everyone.view?capCell(c.everyone):'<span class="hint">unsichtbar</span>'}</td><td>${c.member?(c.member.view?capCell(c.member):'<span class="hint">unsichtbar</span>'):"–"}</td>
+      <td>${c.template?`<span class="diag-badge ok">${esc(c.template)}</span>`:'<span class="hint">–</span>'}</td>
+      <td>${c.warnings.map(w=>`<div class="diag-badge warn">${esc(w)}</div>`).join("")}
+        ${c.overwrites.length?`<details><summary>${c.overwrites.length} Einträge</summary>${c.overwrites.map(o=>`<div class="access-ow"><strong>${esc(o.name)}</strong>${o.allow.length?`<div>✅ ${o.allow.map(pl).join(", ")}</div>`:""}${o.deny.length?`<div>❌ ${o.deny.map(pl).join(", ")}</div>`:""}${!o.allow.length&&!o.deny.length?'<div class="hint">alles neutral</div>':""}</div>`).join("")}</details>`:'<span class="hint">keine eigenen Einträge</span>'}</td></tr>`;
+    const groups=(ov.groups||[]).map(g=>(g.category?chRow(g.category,true):"")+g.channels.map(c=>chRow(c,false)).join("")).join("");
     root.innerHTML=`
       <div class="title"><div><h2>Discord · Zugriffsrechte</h2><p class="hint">Vorschau für den Regel-Gate-Zugriff. Änderungen erfolgen erst nach ausdrücklicher Bestätigung.</p></div></div>
       <div class="card ${d.ok?'':'error'}">
-        <div class="title"><h3>Technische Prüfung</h3><span class="diag-badge ${d.ok?'ok':'bad'}">${d.ok?'bereit':'prüfen'}</span></div>
-        <p><strong>Kanäle verwalten:</strong> ${d.canManageChannels?'✅':'❌'} · <strong>Ziele:</strong> ${d.missingTargets?.length?`❌ ${esc(d.missingTargets.join(", "))}`:'✅ vollständig'}</p>
+        <div class="title"><h3>Technische Prüfung</h3><span class="diag-badge ${d.ok&&!d.missingTargets?.length?'ok':d.ok?'warn':'bad'}">${d.ok?(d.missingTargets?.length?'bereit mit Lücken':'bereit'):'prüfen'}</span></div>
+        <p><strong>Kanäle verwalten:</strong> ${d.canManageChannels?'✅':'❌ (die Vorlage kann nicht angewendet werden)'} · <strong>Ziele:</strong> ${d.missingTargets?.length?`❌ ${esc(d.missingTargets.join(", "))} – wird übersprungen, bitte unten neu zuordnen`:'✅ vollständig'}</p>
         <p class="hint">${esc(d.note||"")}</p>
+      </div>
+      <div class="card">
+        <div class="title"><h3>Ziele der Vorlage</h3></div>
+        <p class="hint">Welche Kategorie bzw. welcher Sprachkanal zu welchem Ziel gehört. „Vorbelegung“ nimmt die ID aus der Installation (Umgebungsvariable). Wurde ein Kanal in Discord gelöscht und neu angelegt, hat er eine neue ID und muss hier neu gewählt werden. Fehlende Ziele werden beim Anwenden übersprungen.</p>
+        <table><thead><tr><th>Ziel</th><th>Aktuell</th><th>Status</th><th>Zuordnung</th></tr></thead><tbody>${(d.targets||[]).map(targetRow).join("")}</tbody></table>
+        ${admin?'<div class="actions"><button id="discordAccessTargetsSave" type="button">Zuordnung speichern</button></div>':'<p class="hint">Die Zuordnung ändern Owner und Administratoren.</p>'}
       </div>
       <div class="card">
         <div class="title"><h3>Geplante Änderungen</h3><span class="pill">${d.changedCount||0} Änderung(en)</span></div>
         <div class="discord-table">
           <div class="discord-table-head discord-access-head"><span>Ziel</span><span>Rolle</span><span>Grund</span><span>Status</span></div>
-          ${changes.map(x=>`<div class="discord-table-row discord-access-row"><strong>${esc(x.channelName||x.channelId)}</strong><span>${esc(x.roleName||x.roleId)}</span><span>${esc(x.reason||"")}</span><span>${x.changed?'<span class="diag-badge warn">Änderung</span>':'<span class="diag-badge ok">passt</span>'}</span></div>`).join("")}
+          ${changes.map(x=>`<div class="discord-table-row discord-access-row"><strong>${esc(x.channelName||x.channelId)}</strong><span>${esc(x.roleName||x.roleId)}</span><span>${esc(x.reason||"")}${diffHtml(x)}</span><span>${x.changed?'<span class="diag-badge warn">Änderung</span>':'<span class="diag-badge ok">passt</span>'}</span></div>`).join("")}
         </div>
       </div>
       <div class="card">
@@ -4481,11 +4507,21 @@ async function renderDiscordAccess(){
         <p>Die Vorlage schützt INFORMATIONEN, COMMUNITY, SOCIAL MEDIA, FUNKRAUM und INTERN und setzt gezielte Ausnahmen für Meldekopf, Regeln, Warteraum und BwTalk.</p>
         <p class="hint"><strong>Nicht verändert:</strong> ${esc(rl("administrator"))}/${esc(rl("moderator"))}-Rechte, andere Rollen, Mitglieds-Overwrites und nicht von der Vorlage berührte Permission-Bits.</p>
         <label>Bestätigung <input id="discordAccessConfirm" placeholder="BERECHTIGUNGEN" autocomplete="off"></label>
-        <div class="actions"><button id="discordAccessApply" type="button" ${d.ok&&isGlobalAdmin()?'':'disabled'}>Zugriffsvorlage anwenden</button><button id="discordAccessRefresh" type="button" class="secondary">Neu prüfen</button></div>
+        <div class="actions"><button id="discordAccessApply" type="button" ${d.ok&&admin?'':'disabled'}>Zugriffsvorlage anwenden</button><button id="discordAccessRefresh" type="button" class="secondary">Neu prüfen</button></div>
         ${isGlobalOwner()?"":'<p class="hint">Das Anwenden von Kanalrechten bleibt Ownern und Administratoren vorbehalten.</p>'}
+      </div>
+      <div class="card">
+        <div class="title"><h3>Alle Kanäle</h3></div>
+        <p class="hint">Alle Kategorien und Kanäle des Servers mit den wirksamen Rechten für <strong>@everyone</strong> (vor der Regelbestätigung) und <strong>${esc(ov.memberRoleName||"die Freischaltrolle")}</strong> (danach): 👁 sehen, ✍️ schreiben, 👍 reagieren, 🔊 verbinden, 🎙 sprechen; durchgestrichen = nicht erlaubt. Rechte heißen hier deutsch, der englische Name aus dem Discord-Client steht in Klammern.<br><strong>Neuer Kanal:</strong> in der passenden Kategorie anlegen und „Mit Kategorie synchronisieren“ lassen – dann gelten die Rechte der Kategorie, die die Vorlage schützt. Kanäle mit „eigene Rechte“ oder dem Hinweis „@everyone sieht diesen Kanal“ bitte prüfen.</p>
+        ${ov.ok===false||!ov.groups?`<p class="error">Kanalübersicht nicht verfügbar${ov.error?`: ${esc(ov.error)}`:""}.</p>`:`<table class="access-channels"><thead><tr><th>Kanal</th><th>@everyone</th><th>${esc(ov.memberRoleName||"Freischaltrolle")}</th><th>Vorlage</th><th>Hinweise / Einträge</th></tr></thead><tbody>${groups}</tbody></table>`}
       </div>`;
     $("discordAccessRefresh")?.addEventListener("click",renderDiscordAccess);
     $("discordAccessApply")?.addEventListener("click",applyDiscordAccess);
+    $("discordAccessTargetsSave")?.addEventListener("click",async()=>{
+      const targets={};root.querySelectorAll("[data-access-target]").forEach(el=>{if(el.value)targets[el.dataset.accessTarget]=el.value;});
+      try{const res=await fetch("/api/discord/access/targets",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({targets})});const j=await res.json().catch(()=>({}));if(!res.ok||j.ok===false)throw new Error(j.error||"Speichern fehlgeschlagen.");showToast("Zuordnung gespeichert.","success");renderDiscordAccess();}
+      catch(err){showToast(err.message,"error");}
+    });
   }catch(e){root.innerHTML=`<div class="card error">${esc(e.message)}</div>`;}
 }
 async function applyDiscordAccess(){

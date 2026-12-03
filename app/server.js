@@ -1389,6 +1389,8 @@ function apiCapabilityFor(pathname,method){
   if(p.startsWith("/api/social/test")||p.startsWith("/api/social/poll")||p.startsWith("/api/social/retry"))return"social.settings.edit";
   if(p.startsWith("/api/social"))return"social.overview.view";
   if(p==="/api/discord/access/preview")return"discord.access.view";
+  if(p==="/api/discord/access/channels")return"discord.access.view"; // 9.31.3
+  if(p==="/api/discord/access/targets")return"discord.access.edit"; // 9.31.3 (zusätzlich nur Admins, siehe Route)
   if(p==="/api/discord/access/apply")return"discord.access.edit";
   if(p.startsWith("/api/discord/onboarding"))return write?"discord.onboarding.edit":"discord.onboarding.view";
   return null;
@@ -5308,6 +5310,21 @@ const server = http.createServer(async (req, res) => {
       catch(e) { return json(res,502,{ok:false,error:e.message}); }
     }
 
+    // 9.31.3: Kanalübersicht und Zuordnung der Vorlagen-Ziele
+    if (u.pathname === "/api/discord/access/channels" && req.method === "GET") {
+      const me=requireDiscordRole(req,res,"viewer"); if(!me) return;
+      try { const result=await discordServiceRequest("/access/channels"); return json(res,200,result.body||{ok:true}); }
+      catch(e) { return json(res,502,{ok:false,error:e.message}); }
+    }
+    if (u.pathname === "/api/discord/access/targets" && req.method === "PUT") {
+      const me=requireGlobalAdmin(req,res); if(!me) return;
+      try {
+        const body=await readBody(req);
+        const result=await discordServiceRequest("/access/targets",{method:"PUT",body:JSON.stringify({targets:body?.targets||{}})});
+        audit(me,"discord.access.targets",{targets:body?.targets||{}});
+        return json(res,200,result.body||{ok:true});
+      } catch(e) { return json(res,400,{ok:false,error:e.message}); }
+    }
     if (u.pathname === "/api/discord/access/apply" && req.method === "POST") {
       const me=requireGlobalAdmin(req,res); if(!me) return;
       try {

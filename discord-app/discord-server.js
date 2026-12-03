@@ -115,6 +115,26 @@ const PERM = {
   SEND_MESSAGES_IN_THREADS: 1n << 38n,
   MODERATE_MEMBERS: 1n << 40n
 };
+// 9.31.3: Kanalrechte mit deutscher Bezeichnung und dem englischen Namen aus dem Discord-Client (Reihenfolge wie dort).
+const PERM_LABELS = [
+  [0n,"Einladung erstellen","Create Invite"],[4n,"Kanäle verwalten","Manage Channels"],[28n,"Berechtigungen verwalten","Manage Permissions"],[29n,"Webhooks verwalten","Manage Webhooks"],
+  [10n,"Kanal ansehen","View Channel"],[11n,"Nachrichten senden","Send Messages"],[38n,"Nachrichten in Threads senden","Send Messages in Threads"],
+  [35n,"Öffentliche Threads erstellen","Create Public Threads"],[36n,"Private Threads erstellen","Create Private Threads"],[14n,"Links einbetten","Embed Links"],
+  [15n,"Dateien anhängen","Attach Files"],[6n,"Reaktionen hinzufügen","Add Reactions"],[18n,"Externe Emojis verwenden","Use External Emoji"],
+  [37n,"Externe Sticker verwenden","Use External Stickers"],[17n,"@everyone, @here und alle Rollen erwähnen","Mention @everyone, @here, and All Roles"],
+  [13n,"Nachrichten verwalten","Manage Messages"],[34n,"Threads verwalten","Manage Threads"],[16n,"Nachrichtenverlauf anzeigen","Read Message History"],
+  [12n,"Text-zu-Sprache-Nachrichten senden","Send Text-to-Speech Messages"],[46n,"Sprachnachrichten senden","Send Voice Messages"],[49n,"Umfragen erstellen","Create Polls"],
+  [31n,"App-Befehle verwenden","Use Application Commands"],[39n,"Aktivitäten verwenden","Use Activities"],[50n,"Externe Apps verwenden","Use External Apps"],
+  [20n,"Verbinden","Connect"],[21n,"Sprechen","Speak"],[9n,"Video","Video"],[42n,"Soundboard verwenden","Use Soundboard"],[45n,"Externe Sounds verwenden","Use External Sounds"],
+  [25n,"Sprachaktivierung verwenden","Use Voice Activity"],[8n,"Priority Speaker","Priority Speaker"],[22n,"Mitglieder stummschalten","Mute Members"],
+  [23n,"Ein- und Ausgabe von Mitgliedern deaktivieren","Deafen Members"],[24n,"Mitglieder verschieben","Move Members"],[48n,"Sprachkanalstatus festlegen","Set Voice Channel Status"],
+  [32n,"Redeanfrage","Request to Speak"],[33n,"Events verwalten","Manage Events"],[44n,"Events erstellen","Create Events"]
+].map(([bit,de,en])=>({flag:1n<<bit,de,en}));
+const permLabel=flag=>{const x=PERM_LABELS.find(p=>p.flag===flag);return x?{de:x.de,en:x.en}:{de:`Recht ${flag.toString(2).length-1}`,en:""};};
+function overwriteLabels(o){
+  const allow=BigInt(o?.allow||"0"),deny=BigInt(o?.deny||"0");
+  return {allow:PERM_LABELS.filter(p=>(allow&p.flag)===p.flag).map(p=>({de:p.de,en:p.en})),deny:PERM_LABELS.filter(p=>(deny&p.flag)===p.flag).map(p=>({de:p.de,en:p.en}))};
+}
 
 // Pflicht: Anwendung und Bot-Token (Umgebung/Secrets). Server-ID und Rollen kommen aus der Umgebung oder aus
 // Profil & Branding (siehe discordConfigMissing); Kategorien und Kanäle sind optional und nur Vorbelegungen.
@@ -1050,8 +1070,16 @@ function loadOnboardingConfig() {
     rulesMessageChannelId: cleanId(raw.rulesMessageChannelId, null),
     rulesPublishedAt: raw.rulesPublishedAt || null,
     rulesUpdatedAt: raw.rulesUpdatedAt || null,
-    rulesPublishedHash: String(raw.rulesPublishedHash||((raw.rulesMessageId&&raw.rulesUpdatedAt)?rulesTextHash(String(raw.rulesText||DEFAULT_ONBOARDING_CONFIG.rulesText).slice(0,2000)):"")||"")||null
+    rulesPublishedHash: String(raw.rulesPublishedHash||((raw.rulesMessageId&&raw.rulesUpdatedAt)?rulesTextHash(String(raw.rulesText||DEFAULT_ONBOARDING_CONFIG.rulesText).slice(0,2000)):"")||"")||null,
+    accessTargets: normalizeAccessTargets(raw.accessTargets) // 9.31.3
   };
+}
+// 9.31.3: Ziele der Zugriffsvorlage im Control Center wählbar. Leer = Vorbelegung aus der Umgebung, "none" = nicht verwenden.
+const ACCESS_TARGET_KEYS=Object.freeze(["informationen","community","social","funkraum","intern","waiting","bwtalk"]);
+function normalizeAccessTargets(raw){
+  const out={};
+  for(const k of ACCESS_TARGET_KEYS){const v=String(raw?.[k]??"").trim();if(v==="none")out[k]="none";else{const id=cleanId(v,null);if(id)out[k]=id;}}
+  return out;
 }
 let onboardingStateRevision=0;
 function normalizeOnboardingState(raw={}) {
@@ -2657,18 +2685,29 @@ function mergeOverwrite(channel, targetId, targetType=0, allowFlags=[], denyFlag
   for(const flag of denyFlags){deny|=flag;allow&=~flag;}
   return {id:targetId,type:targetType,allow:allow.toString(),deny:deny.toString(),previous:existing?{allow:String(existing.allow||"0"),deny:String(existing.deny||"0"),type:Number(existing.type)}:null};
 }
+// 9.31.3: Zuordnung je Ziel: Name, Art (Kategorie/Sprachkanal), Umgebungsvariable der Vorbelegung.
+const ACCESS_TARGET_DEFS=Object.freeze({
+  informationen:{name:"INFORMATIONEN",kind:"category",env:"DISCORD_CATEGORY_INFORMATIONEN_ID",envId:()=>IDS.categories.informationen},
+  community:{name:"COMMUNITY",kind:"category",env:"DISCORD_CATEGORY_COMMUNITY_ID",envId:()=>IDS.categories.community},
+  social:{name:"SOCIAL MEDIA",kind:"category",env:"DISCORD_CATEGORY_SOCIAL_MEDIA_ID",envId:()=>IDS.categories.socialMedia},
+  funkraum:{name:"FUNKRAUM",kind:"category",env:"DISCORD_CATEGORY_FUNKRAUM_ID",envId:()=>IDS.categories.funkraum},
+  intern:{name:"INTERN",kind:"category",env:"DISCORD_CATEGORY_INTERN_ID",envId:()=>IDS.categories.intern},
+  waiting:{name:"Warteraum",kind:"voice",env:"DISCORD_CHANNEL_WAITING_ROOM_ID",envId:()=>IDS.channels.waitingRoom},
+  bwtalk:{name:"BwTalk",kind:"voice",env:"DISCORD_CHANNEL_BWTALK_ID",envId:()=>IDS.channels.bwTalk}
+});
+function accessTargetId(key){const v=onboardingConfig.accessTargets?.[key];if(v==="none")return null;return v||ACCESS_TARGET_DEFS[key].envId()||null;}
 function accessTargets(){
-  const get=id=>state.cache.channels.find(c=>c.id===id)||null;
+  const get=id=>id?state.cache.channels.find(c=>c.id===id)||null:null;
   return {
-    informationen:get(IDS.categories.informationen),
-    community:get(IDS.categories.community),
-    social:get(IDS.categories.socialMedia),
-    funkraum:get(IDS.categories.funkraum),
-    intern:get(IDS.categories.intern),
+    informationen:get(accessTargetId("informationen")),
+    community:get(accessTargetId("community")),
+    social:get(accessTargetId("social")),
+    funkraum:get(accessTargetId("funkraum")),
+    intern:get(accessTargetId("intern")),
     rules:get(onboardingConfig.rulesChannelId||IDS.channels.rules),
     welcome:get(onboardingConfig.welcomeChannelId||IDS.channels.welcome),
-    waiting:get(IDS.channels.waitingRoom),
-    bwtalk:get(IDS.channels.bwTalk)
+    waiting:get(accessTargetId("waiting")),
+    bwtalk:get(accessTargetId("bwtalk"))
   };
 }
 function desiredAccessPlan(){
@@ -2676,7 +2715,7 @@ function desiredAccessPlan(){
   const add=(key,ch,targetId,targetType,allow=[],deny=[],reason="")=>{
     if(!ch||!targetId)return;
     const roleName=targetType===1?(state.bot.username||"Bot-Mitglied"):(targetId===everyone?"@everyone":(roleById(targetId)?.name||targetId));
-    plan.push({key,channelId:ch.id,channelName:ch.name,channelType:ch.type,roleId:targetId,roleName,targetType,reason,...mergeOverwrite(ch,targetId,targetType,allow,deny)});
+    plan.push({key,channelId:ch.id,channelName:ch.name,channelType:ch.type,roleId:targetId,roleName,targetType,reason,allowFlags:allow,denyFlags:deny,...mergeOverwrite(ch,targetId,targetType,allow,deny)});
   };
 
   // Wichtig: Der Bot kann seine eigene gemanagte Integrationsrolle nicht ändern.
@@ -2713,19 +2752,71 @@ function desiredAccessPlan(){
   add("bwtalk-member",t.bwtalk,rekrut,0,[PERM.CONNECT,PERM.SPEAK],[PERM.VIEW_CHANNEL],`BwTalk bleibt für ${RL("member")} unsichtbar; Verbindung für moderiertes Verschieben vorbereitet.`);
   return plan;
 }
+// 9.31.3: Was sich je Recht ändern würde: jetzt (erlaubt/verboten/nicht gesetzt) → soll.
+function overwriteBitDiff(previous,allowFlags,denyFlags){
+  const st=flag=>{if(!previous)return "neutral";if((BigInt(previous.allow||"0")&flag)===flag)return "allow";if((BigInt(previous.deny||"0")&flag)===flag)return "deny";return "neutral";};
+  const out=[];
+  for(const f of allowFlags||[])if(st(f)!=="allow")out.push({...permLabel(f),from:st(f),to:"allow"});
+  for(const f of denyFlags||[])if(st(f)!=="deny")out.push({...permLabel(f),from:st(f),to:"deny"});
+  return out;
+}
+function accessTargetView(){
+  const rows=[];
+  for(const [key,d] of Object.entries(ACCESS_TARGET_DEFS)){
+    const override=onboardingConfig.accessTargets?.[key]||"",id=accessTargetId(key),ch=id?channelById(id):null;
+    rows.push({key,name:d.name,kind:d.kind,env:d.env,envId:d.envId()||null,override,id,found:!!ch,channelName:ch?.name||null,
+      status:override==="none"?"off":!id?"unset":ch?"ok":"missing"});
+  }
+  rows.push({key:"welcome",name:"Meldekopf",kind:"text",fixed:true,id:onboardingConfig.welcomeChannelId||null,found:!!channelById(onboardingConfig.welcomeChannelId),channelName:channelById(onboardingConfig.welcomeChannelId)?.name||null,status:!onboardingConfig.welcomeChannelId?"unset":channelById(onboardingConfig.welcomeChannelId)?"ok":"missing"});
+  rows.push({key:"rules",name:"Regelkanal",kind:"text",fixed:true,id:onboardingConfig.rulesChannelId||null,found:!!channelById(onboardingConfig.rulesChannelId),channelName:channelById(onboardingConfig.rulesChannelId)?.name||null,status:!onboardingConfig.rulesChannelId?"unset":channelById(onboardingConfig.rulesChannelId)?"ok":"missing"});
+  return rows;
+}
 function accessPlanView(){
-  const plan=desiredAccessPlan(),missingTargets=[];
-  const expected=[["INFORMATIONEN",IDS.categories.informationen],["COMMUNITY",IDS.categories.community],["SOCIAL MEDIA",IDS.categories.socialMedia],["FUNKRAUM",IDS.categories.funkraum],["INTERN",IDS.categories.intern],["Meldekopf",onboardingConfig.welcomeChannelId],["Regelkanal",onboardingConfig.rulesChannelId],["Warteraum",IDS.channels.waitingRoom],["BwTalk",IDS.channels.bwTalk]];
-  for(const [name,id] of expected){if(id&&!channelById(id))missingTargets.push(name);}
+  const plan=desiredAccessPlan(),targets=accessTargetView();
+  // 9.31.3: Fehlende Ziele werden übersprungen und gemeldet, sperren die übrige Vorlage aber nicht mehr.
+  const missingTargets=targets.filter(t=>t.status==="missing").map(t=>t.name);
   const base=state.cache.botMember?roleBasePermissions(state.cache.botMember,state.cache.roles):0n;
   const canManage=hasPerm(base,PERM.MANAGE_CHANNELS);
-  const changes=plan.map(x=>({key:x.key,channelId:x.channelId,channelName:x.channelName,channelType:x.channelType,roleId:x.roleId,roleName:x.roleName,targetType:x.targetType,reason:x.reason,previous:x.previous,desired:{allow:x.allow,deny:x.deny,type:x.targetType},changed:!x.previous||x.previous.allow!==x.allow||x.previous.deny!==x.deny}));
-  return {ok:canManage&&missingTargets.length===0,canManageChannels:canManage,missingTargets,changes,changedCount:changes.filter(x=>x.changed).length,note:"Geändert werden nur gezielte Bits in Overwrites von @everyone und der ausgewählten Freischaltrolle. Andere Rollen-, Mitglieds- und sonstige Permission-Bits bleiben erhalten."};
+  const changes=plan.map(x=>({key:x.key,channelId:x.channelId,channelName:x.channelName,channelType:x.channelType,roleId:x.roleId,roleName:x.roleName,targetType:x.targetType,reason:x.reason,previous:x.previous,desired:{allow:x.allow,deny:x.deny,type:x.targetType},changed:!x.previous||x.previous.allow!==x.allow||x.previous.deny!==x.deny,diff:overwriteBitDiff(x.previous,x.allowFlags,x.denyFlags)}));
+  return {ok:canManage,canManageChannels:canManage,missingTargets,targets,changes,changedCount:changes.filter(x=>x.changed).length,note:"Geändert werden nur gezielte Bits in Overwrites von @everyone und der ausgewählten Freischaltrolle. Andere Rollen-, Mitglieds- und sonstige Permission-Bits bleiben erhalten."};
+}
+// 9.31.3: Übersicht aller Kanäle mit wirksamen Rechten für @everyone und die Freischaltrolle sowie allen Overwrites (deutsch/englisch).
+const CHANNEL_TYPE_LABELS={0:"Text",2:"Sprache",4:"Kategorie",5:"Ankündigungen",13:"Bühne",15:"Forum",16:"Medien"};
+function sameOverwrites(a,b){
+  const key=list=>(Array.isArray(list)?list:[]).map(o=>`${o.id}:${Number(o.type)}:${o.allow||"0"}:${o.deny||"0"}`).sort().join("|");
+  return key(a)===key(b);
+}
+function accessChannelOverview(){
+  const channels=state.cache.channels||[],roles=state.cache.roles||[],memberRole=onboardingConfig.unlockRoleId||IDS.roles.member;
+  const roleName=id=>id===IDS.guild?"@everyone":(roleById(id)?.name||id);
+  const t=accessTargets(),templateIds=new Map();
+  const label=k=>ACCESS_TARGET_DEFS[k]?.name||({welcome:"Meldekopf",rules:"Regelkanal"})[k]||k;
+  for(const [k,ch] of Object.entries(t))if(ch)templateIds.set(ch.id,label(k));
+  const sim=roleIds=>({roles:roleIds,user:{id:"0"}});
+  const caps=(bits,type)=>{const voice=[2,13].includes(Number(type));return {view:hasPerm(bits,PERM.VIEW_CHANNEL),send:voice?null:hasPerm(bits,PERM.SEND_MESSAGES),react:voice?null:hasPerm(bits,PERM.ADD_REACTIONS),connect:voice?hasPerm(bits,PERM.CONNECT):null,speak:voice?hasPerm(bits,PERM.SPEAK):null};};
+  const view=ch=>{
+    const parent=ch.parent_id?channels.find(c=>c.id===ch.parent_id):null;
+    const everyone=effectiveChannelPermissions(sim([]),ch,roles),member=memberRole?effectiveChannelPermissions(sim([memberRole]),ch,roles):null;
+    const isGate=ch.id===onboardingConfig.welcomeChannelId||ch.id===onboardingConfig.rulesChannelId;
+    const e=caps(everyone,ch.type);
+    const warnings=[];
+    if(Number(ch.type)!==4&&parent&&!sameOverwrites(ch.permission_overwrites,parent.permission_overwrites))warnings.push("nicht mit der Kategorie synchronisiert");
+    if(Number(ch.type)!==4&&e.view&&!isGate)warnings.push("@everyone sieht diesen Kanal (auch vor der Regelbestätigung)");
+    return {id:ch.id,name:ch.name,type:Number(ch.type),typeLabel:CHANNEL_TYPE_LABELS[Number(ch.type)]||`Typ ${ch.type}`,position:Number(ch.position||0),
+      parentId:ch.parent_id||null,synced:parent?sameOverwrites(ch.permission_overwrites,parent.permission_overwrites):null,
+      template:templateIds.get(ch.id)||(parent&&templateIds.has(parent.id)?`über ${parent.name}`:null),
+      everyone:e,member:member!=null?caps(member,ch.type):null,warnings,
+      overwrites:(ch.permission_overwrites||[]).map(o=>({id:o.id,type:Number(o.type),name:Number(o.type)===1?(o.id===state.bot.id?(state.bot.username||"Bot"):`Mitglied ${o.id}`):roleName(o.id),...overwriteLabels(o)}))};
+  };
+  const cats=channels.filter(c=>Number(c.type)===4).sort((a,b)=>a.position-b.position);
+  const kids=id=>channels.filter(c=>Number(c.type)!==4&&(c.parent_id||null)===id).sort((a,b)=>(Number([2,13].includes(Number(a.type)))-Number([2,13].includes(Number(b.type))))||a.position-b.position);
+  const groups=[{category:null,channels:kids(null).map(view)},...cats.map(c=>({category:view(c),channels:kids(c.id).map(view)}))].filter(g=>g.category||g.channels.length);
+  return {ok:true,memberRoleName:memberRole?roleName(memberRole):null,groups,
+    candidates:{categories:cats.map(c=>({id:c.id,name:c.name})),voice:channels.filter(c=>[2,13].includes(Number(c.type))).map(c=>({id:c.id,name:c.name,parent:channels.find(p=>p.id===c.parent_id)?.name||null}))}};
 }
 async function applyAccessPlan(){
   const preview=accessPlanView();
   if(!preview.canManageChannels)throw new Error("Dem Bot fehlt die Berechtigung Kanäle verwalten.");
-  if(preview.missingTargets.length)throw new Error(`Ziele nicht gefunden: ${preview.missingTargets.join(", ")}`);
   const applied=[];
   for(const item of desiredAccessPlan()){
     if(item.previous&&item.previous.allow===item.allow&&item.previous.deny===item.deny)continue;
@@ -5699,6 +5790,27 @@ const api=http.createServer(async(req,res)=>{
   if(req.url==="/access/preview"&&req.method==="GET"){
     try{res.statusCode=200;res.end(JSON.stringify({ok:true,...accessPlanView()},null,2));}
     catch(err){res.statusCode=500;res.end(JSON.stringify({ok:false,error:err.message},null,2));}
+    return;
+  }
+  if(req.url==="/access/channels"&&req.method==="GET"){
+    try{res.statusCode=200;res.end(JSON.stringify(accessChannelOverview(),null,2));}
+    catch(err){res.statusCode=500;res.end(JSON.stringify({ok:false,error:err.message},null,2));}
+    return;
+  }
+  if(req.url==="/access/targets"&&req.method==="PUT"){
+    try{
+      const body=await readRequestJson(req);
+      const next=normalizeAccessTargets(body?.targets||{});
+      for(const [k,v] of Object.entries(next)){
+        if(v==="none")continue;
+        const ch=channelById(v),kind=ACCESS_TARGET_DEFS[k].kind;
+        if(!ch)throw new Error(`${ACCESS_TARGET_DEFS[k].name}: Kanal nicht gefunden.`);
+        if(kind==="category"&&Number(ch.type)!==4)throw new Error(`${ACCESS_TARGET_DEFS[k].name} muss eine Kategorie sein.`);
+        if(kind==="voice"&&![2,13].includes(Number(ch.type)))throw new Error(`${ACCESS_TARGET_DEFS[k].name} muss ein Sprachkanal sein.`);
+      }
+      onboardingConfig={...onboardingConfig,accessTargets:next};saveOnboardingConfig();
+      res.statusCode=200;res.end(JSON.stringify({ok:true,...accessPlanView()},null,2));
+    }catch(err){res.statusCode=400;res.end(JSON.stringify({ok:false,error:err.message},null,2));}
     return;
   }
   if(req.url==="/access/apply"&&req.method==="POST"){
