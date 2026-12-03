@@ -2,6 +2,18 @@
 
 Dieses Dokument wird aus `public/changelog.json` erzeugt, dem Protokoll, das auch die Oberfläche anzeigt. Die neueste Version steht oben.
 
+## 9.31.0 – 2026-12-04
+
+**Stream-Bingo (Teil 1)**
+
+- Neu: Modul „Stream-Bingo“ (Live-Zentrale → Stream-Bingo, Schalter unter Administration → Integrationen → Module, standardmäßig aus). Ein Raster mit Ereignissen (3×3, 4×4 oder 5×5); Reihen sind nummeriert, Spalten haben Buchstaben.
+- Während das Bingo läuft, markieren Broadcaster und Mods Felder im Chat mit !1a, !2c usw. (Groß- und Kleinschreibung egal), heben sie mit !un1a wieder auf und setzen mit !bingoreset alles zurück. !bingo zeigt allen den Stand. Optional dürfen auch VIPs markieren. Im Control Center geht das Markieren per Klick.
+- Volle Reihen, Spalten, Diagonalen und das volle Board werden erkannt; der Bot meldet ein Bingo wahlweise im Chat (keine Meldung, nur bei Bingo, bei jeder Markierung).
+- Joker-Felder sind von Anfang an markiert. Felder lassen sich mischen; Boards lassen sich als Vorlagen speichern und wieder laden.
+- OBS-Browserquelle /bingo/overlay mit einstellbarer Größe, Deckkraft und Farben, Feldnamen, Titel, Animation beim Markieren und „BINGO!“-Einblendung; optional kurz der Name, wer markiert hat.
+- Board, Vorlagen und Einstellungen sind Teil des Backups (Abschnitt „Stream-Bingo“).
+- Abstimmung durch die Zuschauer und Vorschläge mit Bestätigung folgen in 9.31.1, die Punkte-Belohnung in 9.31.2.
+
 ## 9.30.1 – 2026-12-02
 
 **Zählspiel im Backup**

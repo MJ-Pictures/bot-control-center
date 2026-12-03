@@ -62,8 +62,8 @@ test("Administration: drei Eingabefelder, werden mitgespeichert",()=>{
   for(const k of ['id="coOverall"','id="coScale"','id="coGraphic"','overallScale:Number($("coOverall").value)','graphicScale:Number($("coGraphic").value)','fontScale:Number($("coScale").value)',"Gesamtgröße in Prozent (30–200)","Schriftgröße in Prozent (50–200)","Größe der Grafiken in Prozent (50–200)"]) assert.ok(a.includes(k),k);
 });
 test("Release-Dateien",()=>{
-  assert.match(read("VERSION"),/^9\.(29|30)\./);
-  assert.match(JSON.parse(read("public/version.json")).version,/^9\.(29|30)\./);
+  assert.match(read("VERSION"),/^9\.(29|30|31)\./);
+  assert.match(JSON.parse(read("public/version.json")).version,/^9\.(29|30|31)\./);
   assert.ok(!fs.existsSync(path.join(root,"UPDATE-9.29.1.md")));
   assert.ok(JSON.parse(read("public/changelog.json")).versions.some(v=>v.version==="9.29.2"));
 });

@@ -103,6 +103,22 @@ const MODULES = Object.freeze([
     offNote: "Events, Verlauf und Gutschriften bleiben gespeichert. Solange das Modul aus ist, werden keine Abos, Bits oder Follows gutgeschrieben und die OBS-Quelle zeigt eine leere Seite. Ausschalten ist nicht möglich, solange ein Subathon läuft oder pausiert ist.",
     runsIn: "Weboberfläche (Ereignisse kommen über den Twitch-Bot)"
   }),
+  // 9.31.0
+  Object.freeze({
+    id: "bingo",
+    label: "Stream-Bingo",
+    description: "Bingo-Raster mit Ereignissen, die Mods per Chat-Befehl (!1a, !2c …) oder im Control Center markieren, mit OBS-Overlay und Bingo-Erkennung (Live-Zentrale → Stream-Bingo).",
+    platform: "twitch",
+    defaultEnabled: false,
+    requires: Object.freeze([]),
+    tabs: Object.freeze(["bingo"]),
+    apiPrefixes: Object.freeze(["/api/bingo"]),
+    overlayPages: Object.freeze(["/bingo/overlay"]),
+    publicStates: Object.freeze(["/api/bingo/public/state"]),
+    publicStreams: Object.freeze(["/api/bingo/public/stream"]),
+    offNote: "Board, Vorlagen und Einstellungen bleiben gespeichert. Solange das Modul aus ist, reagiert der Bot nicht auf die Bingo-Befehle und die OBS-Quelle zeigt eine leere Seite. Ausschalten ist nicht möglich, solange ein Bingo läuft.",
+    runsIn: "Weboberfläche (Chat-Befehle kommen über den Twitch-Bot)"
+  }),
   Object.freeze({
     id: "stubenkontrolle",
     // 9.11.0: {game}, {points} und {commands} setzt die Weboberfläche aus dem Installationsprofil ein.

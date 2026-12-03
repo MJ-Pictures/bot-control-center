@@ -473,7 +473,7 @@ const NAV_GROUPS={
   dashboard:{label:"Übersicht",icon:"⌂",items:[{tab:"dashboard",label:"Dashboard",capability:"twitch.dashboard.view"}]},
   automation:{label:"Automatisierung",icon:"⚙",items:[{tab:"commands",label:"Commands",capability:"twitch.commands.view"},{tab:"timers",label:"Timer-Nachrichten",capability:"twitch.timers.view"},{tab:"autoreplies",label:"Auto-Replies",capability:"twitch.autoreplies.view"}]},
   community:{label:"Community",icon:"♟",items:[{tab:"events",label:"Community",capability:"twitch.community.view"},{tab:"watchtime",label:"Watchtime",capability:"twitch.watchtime.view"},{tab:"followage",label:"Followage",capability:"twitch.followage.view"},{tab:"chatters",label:"Top-Chatters",capability:"twitch.followage.view"},{tab:"team",label:"Team",capability:"twitch.team.view"},{tab:"lurk",label:"Lurk-Rückkehr",capability:"twitch.community.view",module:"lurkReturn"}]},
-  live:{label:"Live-Zentrale",icon:"●",items:[{tab:"eventprofiles",label:"Event-Profile",capability:"twitch.eventprofiles.view",module:"eventProfiles"},{tab:"stubenkontrolle",label:"Stubenkontrolle",capability:"twitch.stubenkontrolle.view",module:"stubenkontrolle"},{tab:"followathon",label:"Followathon",capability:"twitch.followathon.view",module:"followathon"},{tab:"subathon",label:"Subathon",capability:"twitch.subathon.view",module:"subathon"},{tab:"followerAlert",label:"Follower-Alert",capability:"twitch.followathon.view",module:"followerAlert"},{tab:"chatOverlay",label:"Chat-Overlay",capability:"twitch.followathon.view",module:"chatOverlay"},{tab:"clips",label:"Clips",capability:"twitch.clips.view",module:"clips"},{tab:"giveaway",label:"Gewinnspiel",capability:"twitch.giveaway.view",module:"giveaway"}]},
+  live:{label:"Live-Zentrale",icon:"●",items:[{tab:"eventprofiles",label:"Event-Profile",capability:"twitch.eventprofiles.view",module:"eventProfiles"},{tab:"stubenkontrolle",label:"Stubenkontrolle",capability:"twitch.stubenkontrolle.view",module:"stubenkontrolle"},{tab:"followathon",label:"Followathon",capability:"twitch.followathon.view",module:"followathon"},{tab:"subathon",label:"Subathon",capability:"twitch.subathon.view",module:"subathon"},{tab:"bingo",label:"Stream-Bingo",capability:"twitch.bingo.view",module:"bingo"},{tab:"followerAlert",label:"Follower-Alert",capability:"twitch.followathon.view",module:"followerAlert"},{tab:"chatOverlay",label:"Chat-Overlay",capability:"twitch.followathon.view",module:"chatOverlay"},{tab:"clips",label:"Clips",capability:"twitch.clips.view",module:"clips"},{tab:"giveaway",label:"Gewinnspiel",capability:"twitch.giveaway.view",module:"giveaway"}]},
   moderation:{label:"Moderation",icon:"◆",items:[{tab:"moderation",label:"Chat-Filter",capability:"twitch.moderation.view",module:"twitchChatFilter"},{tab:"wordFilter",label:"Wortfilter",anyCapabilities:["twitch.moderation.view","twitch.blocked.view","discord.moderation.view"],module:"wordFilter"},{tab:"blocked",label:"Legacy-Wortliste",capability:"twitch.blocked.view",module:"wordFilter"}]},
   giveaway:{label:"Gewinnspiel",icon:"★",items:[{tab:"giveaway",label:"Gewinnspiel",capability:"twitch.giveaway.view",module:"giveaway"}]},
   analytics:{label:"Auswertung",icon:"▥",items:[{tab:"statistics",label:"Statistiken",capability:"twitch.statistics.view"},{tab:"activity",label:"Activity Board",capability:"twitch.activity.view"}]},
@@ -680,6 +680,7 @@ async function openNavTab(tab,{persist=true}={}){
   if(tab==="stubenkontrolle")renderStubenkontrolle();
   if(tab==="followathon")renderFollowathon();
   if(tab==="subathon")renderSubathon();
+  if(tab==="bingo")renderBingo(); // 9.31.0
   if(tab==="followerAlert")renderFollowerAlert();
   if(tab==="chatOverlay")renderChatOverlay();
   if(tab==="users")renderUsers();
@@ -4020,7 +4021,8 @@ function backupSectionLabel(key){
     discordEmergency:"Discord · Notfallmodus-Konfiguration",
     discordLogs:"Discord · Logs & Benachrichtigungen",
     discordSocial:"Discord · Social Media",
-    discordCounting:"Discord · Zählspiel"
+    discordCounting:"Discord · Zählspiel",
+    bingo:"Stream-Bingo"
   })[key] || key;
 }
 
@@ -4053,6 +4055,7 @@ function renderBackupRestore(){
           <label><input type="checkbox" class="backup-export-section" value="clipState" checked> <span><strong>Clip-Status</strong><small>Bekannte Clips und letzter Prüfstand</small></span></label>
           <label><input type="checkbox" class="backup-export-section" value="eventProfiles" checked> <span><strong>Event-Profile</strong><small>Gespeicherte Profile und aktives Profil</small></span></label>
           <label><input type="checkbox" class="backup-export-section" value="stubenkontrolle" checked> <span><strong>${esc(gameName())} / ${esc(pointsName())}</strong><small>Konten, Runden, Buchungen und Spieleinstellungen – ohne Overlay-Schlüssel</small></span></label>
+          <label><input type="checkbox" class="backup-export-section" value="bingo" checked> <span><strong>Stream-Bingo</strong><small>Board, Vorlagen und Einstellungen – ohne Protokoll</small></span></label>
           <label><input type="checkbox" class="backup-export-section" value="images" checked> <span><strong>Bilder</strong><small>Hochgeladenes Logo, Banner, Emblem und Figur (bis 20 MB)</small></span></label>
           <label><input type="checkbox" class="backup-export-section" value="publicPages" checked> <span><strong>Öffentliche Webseiten</strong><small>Entwürfe, veröffentlichte Snapshots, Stammdaten und Verifizierungsdatei</small></span></label>
         </div>
@@ -6866,6 +6869,118 @@ async function faRequest(url,options={}){
 async function faAction(action,extra={}){
   try{await faRequest("/api/followathon/action",{method:"POST",body:JSON.stringify({action,...extra})});await renderFollowathon(true);}
   catch(e){showToast(e.message,"error");}
+}
+// 9.31.0: Stream-Bingo (Live-Zentrale). Board bearbeiten, starten, Felder markieren, Vorlagen, Overlay-Einstellungen.
+let bingoRefreshTimer=null;
+function stopBingoRefresh(){if(bingoRefreshTimer){clearInterval(bingoRefreshTimer);bingoRefreshTimer=null;}}
+const BINGO_LETTERS="ABCDE";
+async function bingoPost(url,body,okText){
+  try{const j=await faRequest(url,{method:"POST",body:JSON.stringify(body||{})});if(okText)showToast(okText,"success");return j;}
+  catch(err){showToast(err.message,"error");return null;}
+}
+function bingoLiveHtml(data,canEdit){
+  const b=data.board,running=b.status==="running";
+  const lines=new Set();
+  const cells=b.cells.map((c,i)=>`<button type="button" class="bingo-cell${c.marked?" on":""}${c.joker?" joker":""}" data-bingo-cell="${i}" ${canEdit&&running&&!c.joker?"":"disabled"} title="${esc(c.coord)}${c.markedBy?` · markiert von ${esc(c.markedBy)}`:""}"><span class="bingo-co">${esc(c.coord)}</span><span>${esc(c.text||(c.joker?"Joker":"—"))}</span></button>`).join("");
+  const marked=b.cells.filter(c=>c.marked).length;
+  return `<div class="bingo-board" style="grid-template-columns:repeat(${b.size},minmax(0,1fr))">${cells}</div>
+    <p class="hint">${marked}/${b.cells.length} Felder markiert${data.lineLabels?.length?` · Bingo: ${esc(data.lineLabels.join(", "))}`:""}${b.blackout?" · <strong>Volles Board!</strong>":""}${running&&canEdit?" · Klick auf ein Feld markiert es oder hebt die Markierung auf.":""}</p>`;
+}
+function bingoLogHtml(data){
+  const names={mark:"markiert",unmark:"aufgehoben",reset:"zurückgesetzt",start:"gestartet",end:"beendet",reopen:"fortgesetzt",restore:"aus Backup wiederhergestellt"};
+  const rows=(data.log||[]).slice(0,40).map(x=>`<tr><td>${esc(fmtFaDate(x.at))}</td><td>${esc(names[x.action]||x.action)}${x.coord?` · ${esc(x.coord)}`:""}${x.bingo?.length?` · Bingo: ${esc(x.bingo.join(", "))}`:""}${x.blackout?" · Volles Board":""}</td><td>${esc(x.user||"")}</td><td>${x.source==="chat"?"Chat":"Control Center"}</td></tr>`).join("");
+  return rows?`<table><thead><tr><th>Zeit</th><th>Aktion</th><th>Von</th><th>Quelle</th></tr></thead><tbody>${rows}</tbody></table>`:`<p class="hint">Noch keine Einträge.</p>`;
+}
+async function renderBingo(silent=false){
+  const root=$("bingo");if(!root||!hasCapability("twitch.bingo.view"))return;
+  let data;try{data=await faRequest("/api/bingo");}catch(e){root.innerHTML=`<div class="card error">Stream-Bingo konnte nicht geladen werden: ${esc(e.message)}</div>`;return;}
+  const canEdit=hasCapability("twitch.bingo.edit"),b=data.board,c=data.config,o=c.overlay||{},running=b.status==="running";
+  const statusText={draft:"In Bearbeitung",running:"Läuft",ended:"Beendet"}[b.status]||b.status;
+  const sizeOpts=[3,4,5].map(n=>`<option value="${n}" ${b.size===n?"selected":""}>${n} × ${n}</option>`).join("");
+  const editCells=b.cells.map((x,i)=>`<div class="bingo-edit-cell"><span class="bingo-co">${esc(x.coord)}</span><input data-bingo-text="${i}" maxlength="60" value="${esc(x.text)}" placeholder="${x.joker?"Joker":"Ereignis"}" ${canEdit?"":"disabled"}><label class="checkline"><input type="checkbox" data-bingo-joker="${i}" ${x.joker?"checked":""} ${canEdit?"":"disabled"}> Joker</label></div>`).join("");
+  const tpl=(data.templates||[]).map(t=>`<tr><td>${esc(t.name)}</td><td>${t.size} × ${t.size}</td><td>${esc(fmtFaDate(t.savedAt))}</td><td>${canEdit?`<button class="secondary" data-bingo-load="${esc(t.id)}" ${running?"disabled":""}>Laden</button> <button class="danger" data-bingo-del="${esc(t.id)}">Löschen</button>`:""}</td></tr>`).join("");
+  const sel=(id,opts,val)=>`<select id="${id}" ${canEdit?"":"disabled"}>${opts.map(([v,l])=>`<option value="${v}" ${val===v?"selected":""}>${esc(l)}</option>`).join("")}</select>`;
+  root.innerHTML=`
+    <div class="title"><div><h2>Stream-Bingo</h2><p class="hint">Ein Raster mit Ereignissen. Tritt eines ein, wird das Feld per Chat-Befehl (z. B. <code>!2b</code>) oder hier per Klick markiert. Volle Reihen, Spalten und Diagonalen werden als Bingo erkannt.</p></div></div>
+    <div class="card"><h3>Status: ${esc(statusText)}</h3>
+      <p class="hint">Befehle während das Bingo läuft: <code>${esc(data.commands.fields)}</code> markieren, <code>${esc(data.commands.undo)}</code> aufheben (Mods), <code>${esc(data.commands.reset)}</code> alles zurücksetzen (Mods), <code>${esc(data.commands.info)}</code> Stand anzeigen (alle). Solange das Bingo läuft, gehen diese Befehle eigenen Commands mit gleichem Namen vor. Nach dem Start kann es bis zu 30 Sekunden dauern, bis der Bot die Befehle kennt.</p>
+      ${canEdit?`<div class="row wrap">
+        ${b.status==="draft"?'<button id="bgStart">Bingo starten</button>':""}
+        ${running?'<button id="bgEnd" class="secondary">Bingo beenden</button><button id="bgReset" class="danger">Markierungen zurücksetzen</button>':""}
+        ${b.status==="ended"?'<button id="bgReopen">Fortsetzen</button><button id="bgDraft" class="secondary">Neues Bingo vorbereiten</button>':""}
+      </div>`:""}
+      <div id="bgLive">${bingoLiveHtml(data,canEdit)}</div>
+    </div>
+    <div class="card"><h3>Board ${running?"(während des Bingos nur Texte änderbar)":"bearbeiten"}</h3>
+      <div class="form-grid fa-form">
+        <label>Titel<input id="bgTitle" maxlength="80" value="${esc(b.title)}" ${canEdit?"":"disabled"}></label>
+        <label>Größe<select id="bgSize" ${canEdit&&!running?"":"disabled"}>${sizeOpts}</select></label>
+      </div>
+      <p class="hint">Reihen sind nummeriert (1, 2, 3 …), Spalten haben Buchstaben (A, B, C …). Joker-Felder sind von Anfang an markiert. Beim Ändern der Größe bleiben nur die gespeicherten Texte erhalten, die ins neue Raster passen.</p>
+      <div id="bgEditGrid" class="bingo-edit" style="grid-template-columns:repeat(${b.size},minmax(0,1fr))">${editCells}</div>
+      ${canEdit?`<div class="row wrap"><button id="bgSave">Board speichern</button>${running?"":'<button id="bgShuffle" class="secondary">Felder mischen</button><button id="bgClear" class="danger">Board leeren</button>'}</div>`:""}
+    </div>
+    <div class="card"><h3>Vorlagen</h3><p class="hint">Ein Board pro Format speichern (z. B. „Manhunt“) und später wieder laden. Laden geht nur, solange kein Bingo läuft.</p>
+      ${tpl?`<table><thead><tr><th>Name</th><th>Größe</th><th>Gespeichert</th><th></th></tr></thead><tbody>${tpl}</tbody></table>`:'<p class="hint">Noch keine Vorlagen.</p>'}
+      ${canEdit?`<div class="row wrap"><input id="bgTplName" maxlength="60" placeholder="Name der Vorlage"><button id="bgTplSave" class="secondary">Aktuelles Board als Vorlage speichern</button></div>`:""}
+    </div>
+    <div class="card"><h3>Einstellungen</h3>
+      <div class="form-grid fa-form">
+        <label>Wer darf markieren?${sel("bgMode",[["mods","Nur Broadcaster und Mods"]],c.markMode)}</label>
+        <label class="checkline"><input id="bgVip" type="checkbox" ${c.allowVip?"checked":""} ${canEdit?"":"disabled"}> VIPs dürfen auch markieren</label>
+        <label>Antworten im Chat${sel("bgReplies",[["off","Keine"],["bingo","Nur bei Bingo"],["all","Bei jeder Markierung"]],c.chatReplies)}</label>
+        <label>Größe im Overlay (%)<input id="bgScale" type="number" min="40" max="250" value="${o.scale}" ${canEdit?"":"disabled"}></label>
+        <label>Deckkraft der Felder (%)<input id="bgOpacity" type="number" min="10" max="100" value="${o.cellOpacity}" ${canEdit?"":"disabled"}></label>
+        <label>Feldfarbe<input id="bgCellColor" type="color" value="${esc(o.cellColor)}" ${canEdit?"":"disabled"}></label>
+        <label>Textfarbe<input id="bgTextColor" type="color" value="${esc(o.textColor)}" ${canEdit?"":"disabled"}></label>
+        <label>Farbe markiert<input id="bgMarkColor" type="color" value="${esc(o.markColor)}" ${canEdit?"":"disabled"}></label>
+        <label>Textfarbe markiert<input id="bgMarkTextColor" type="color" value="${esc(o.markTextColor)}" ${canEdit?"":"disabled"}></label>
+        <label class="checkline"><input id="bgShowTitle" type="checkbox" ${o.showTitle?"checked":""} ${canEdit?"":"disabled"}> Titel anzeigen</label>
+        <label class="checkline"><input id="bgShowCoords" type="checkbox" ${o.showCoords?"checked":""} ${canEdit?"":"disabled"}> Feldnamen (1A …) anzeigen</label>
+        <label class="checkline"><input id="bgShowMarker" type="checkbox" ${o.showMarker?"checked":""} ${canEdit?"":"disabled"}> Kurz anzeigen, wer markiert hat</label>
+        <label class="checkline"><input id="bgHideIdle" type="checkbox" ${o.hideWhenIdle?"checked":""} ${canEdit?"":"disabled"}> Overlay ausblenden, solange kein Bingo läuft</label>
+      </div>
+      <p class="hint">Abstimmung durch die Zuschauer und Vorschläge mit Bestätigung folgen in 9.31.1, die Punkte-Belohnung in 9.31.2.</p>
+      ${canEdit?'<div class="row wrap"><button id="bgConfigSave">Einstellungen speichern</button></div>':""}
+    </div>
+    <div class="card"><h3>OBS-Browserquelle</h3><p><code>${esc(data.overlayUrl)}</code></p><p class="hint">Als Browserquelle einfügen. Bei 100 % braucht ein 4×4-Board etwa 760 × 680 Pixel, ein 5×5-Board etwa 950 × 830 Pixel; die Größe lässt sich oben in Prozent anpassen.</p></div>
+    <div class="card"><h3>Protokoll</h3><div id="bgLog">${bingoLogHtml(data)}</div></div>
+  `;
+  const collect=()=>({title:$("bgTitle").value,size:Number($("bgSize").value),cells:b.cells.map((_,i)=>({text:root.querySelector(`[data-bingo-text="${i}"]`)?.value||"",joker:!!root.querySelector(`[data-bingo-joker="${i}"]`)?.checked}))});
+  const act=async(action,extra={},okText="")=>{const j=await bingoPost("/api/bingo/action",{action,...extra},okText);if(j)renderBingo(true);};
+  root.querySelectorAll("[data-bingo-cell]").forEach(el=>el.addEventListener("click",async()=>{
+    const i=Number(el.dataset.bingoCell),on=el.classList.contains("on");
+    const j=await bingoPost("/api/bingo/action",{action:on?"unmark":"mark",index:i});if(j){$("bgLive").innerHTML=bingoLiveHtml(j,canEdit);renderBingo(true);}
+  }));
+  $("bgStart")?.addEventListener("click",async()=>{if(await askConfirm({title:"Bingo starten",text:"Alle Markierungen werden zurückgesetzt, danach gelten die Feldbefehle im Chat. Ungespeicherte Änderungen am Board bitte vorher speichern.",confirmLabel:"STARTEN",cancelLabel:"ABBRECHEN"}))act("start",{},"Bingo gestartet.");});
+  $("bgEnd")?.addEventListener("click",async()=>{if(await askConfirm({title:"Bingo beenden",text:"Die Feldbefehle gelten danach nicht mehr. Der Stand bleibt sichtbar.",confirmLabel:"BEENDEN",cancelLabel:"ABBRECHEN"}))act("end",{},"Bingo beendet.");});
+  $("bgReset")?.addEventListener("click",async()=>{if(await askConfirm({title:"Markierungen zurücksetzen",text:"Alle Felder außer Jokern werden wieder offen.",confirmLabel:"ZURÜCKSETZEN",cancelLabel:"ABBRECHEN",danger:true}))act("reset",{},"Zurückgesetzt.");});
+  $("bgReopen")?.addEventListener("click",()=>act("reopen",{},"Bingo läuft wieder."));
+  $("bgDraft")?.addEventListener("click",()=>act("draft",{},"Board ist wieder in Bearbeitung."));
+  $("bgSize")?.addEventListener("change",async()=>{const j=await bingoPost("/api/bingo/board",collect(),"Größe geändert.");if(j)renderBingo(true);});
+  $("bgSave")?.addEventListener("click",async()=>{const j=await bingoPost("/api/bingo/board",collect(),"Board gespeichert.");if(j)renderBingo(true);});
+  $("bgShuffle")?.addEventListener("click",async()=>{const j=await bingoPost("/api/bingo/board",collect());if(j)act("shuffle",{},"Felder gemischt.");});
+  $("bgClear")?.addEventListener("click",async()=>{if(await askConfirm({title:"Board leeren",text:"Alle Feldtexte werden gelöscht. Vorlagen bleiben erhalten.",confirmLabel:"LEEREN",cancelLabel:"ABBRECHEN",danger:true}))act("clear",{},"Board geleert.");});
+  $("bgTplSave")?.addEventListener("click",async()=>{const saved=await bingoPost("/api/bingo/board",collect());if(!saved)return;const j=await bingoPost("/api/bingo/template",{name:$("bgTplName").value},"Vorlage gespeichert.");if(j)renderBingo(true);});
+  root.querySelectorAll("[data-bingo-load]").forEach(el=>el.addEventListener("click",async()=>{if(!await askConfirm({title:"Vorlage laden",text:"Das aktuelle Board wird durch die Vorlage ersetzt.",confirmLabel:"LADEN",cancelLabel:"ABBRECHEN"}))return;const j=await bingoPost("/api/bingo/template/load",{id:el.dataset.bingoLoad},"Vorlage geladen.");if(j)renderBingo(true);}));
+  root.querySelectorAll("[data-bingo-del]").forEach(el=>el.addEventListener("click",async()=>{if(!await askConfirm({title:"Vorlage löschen",text:"Die Vorlage wird endgültig gelöscht.",confirmLabel:"LÖSCHEN",cancelLabel:"ABBRECHEN",danger:true}))return;const j=await bingoPost("/api/bingo/template/delete",{id:el.dataset.bingoDel},"Vorlage gelöscht.");if(j)renderBingo(true);}));
+  $("bgConfigSave")?.addEventListener("click",async()=>{
+    const j=await bingoPost("/api/bingo/config",{markMode:$("bgMode").value,allowVip:$("bgVip").checked,chatReplies:$("bgReplies").value,overlay:{
+      scale:Number($("bgScale").value),cellOpacity:Number($("bgOpacity").value),cellColor:$("bgCellColor").value,textColor:$("bgTextColor").value,
+      markColor:$("bgMarkColor").value,markTextColor:$("bgMarkTextColor").value,showTitle:$("bgShowTitle").checked,showCoords:$("bgShowCoords").checked,
+      showMarker:$("bgShowMarker").checked,hideWhenIdle:$("bgHideIdle").checked}},"Einstellungen gespeichert.");
+    if(j)renderBingo(true);
+  });
+  stopBingoRefresh();
+  if(activeNavTab==="bingo"&&running){
+    // Nur Live-Board und Protokoll aktualisieren, damit laufende Eingaben im Editor erhalten bleiben.
+    bingoRefreshTimer=setInterval(async()=>{
+      if(activeNavTab!=="bingo"){stopBingoRefresh();return;}
+      try{const j=await faRequest("/api/bingo");if(j.board.status!=="running"){renderBingo(true);return;}$("bgLive")&&($("bgLive").innerHTML=bingoLiveHtml(j,canEdit));$("bgLog")&&($("bgLog").innerHTML=bingoLogHtml(j));
+        root.querySelectorAll("#bgLive [data-bingo-cell]").forEach(el=>el.addEventListener("click",async()=>{const i=Number(el.dataset.bingoCell),on=el.classList.contains("on");const r=await bingoPost("/api/bingo/action",{action:on?"unmark":"mark",index:i});if(r)$("bgLive").innerHTML=bingoLiveHtml(r,canEdit);}));
+      }catch{}
+    },3000);
+  }
 }
 // 9.20.0: Subathon (Live-Zentrale). Zählt Abos, Geschenkabos, Bits und optional Follows; beim Start endet ein laufender Followathon.
 let subathonRefreshTimer=null,subathonClockTimer=null;

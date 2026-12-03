@@ -16,6 +16,7 @@ Jede Funktion lässt sich als Modul unter Administration → Integrationen einze
 - **Followathon:** Countdown, der durch neue Follower verlängert wird, mit Overlay für den Stream.
 - **Subathon:** Countdown, der durch Abos, geschenkte Abos, Bits und (optional) Follows verlängert wird, mit Overlay, eigenem Logo und Einstellungen vor dem Start.
 - **Punktespiel:** Chat-Spiel mit eigener Punktewährung, Konten, Einsätzen und Runden sowie einem Overlay mit Figur. Name, Währung und Befehle sind anpassbar; eine Standardfigur ist eingebaut, ein eigenes Bild lässt sich hochladen. Lage, Größe und Detailstufe des Overlays sind einstellbar (neun Ankerfelder, Prozentgröße, ausführlich oder kompakt), die Punkte-Übersicht gibt es als Karten oder als sortierte Chips, der Kasten hinter dem Panel ist abschaltbar.
+- **Stream-Bingo:** Raster mit Ereignissen (3×3 bis 5×5), Felder werden per Chat-Befehl (z. B. `!2b`) oder im Control Center markiert; Bingo-Erkennung für Reihen, Spalten, Diagonalen und volles Board, Joker-Felder, Vorlagen und ein Overlay mit einstellbaren Farben und Größe.
 - **Gewinnspiele:** Teilnahme per Chatnachricht, Ziehung und Verlauf.
 - **Clips:** neue Clips erkennen, im Chat teilen und an Discord melden; nach einem Netzausfall werden verpasste Clips nachgeholt. Dazu ein Chat-Befehl (z. B. `!clip`), mit dem Zuschauer auf Zuruf einen Clip erstellen: Berechtigung, Pausen, Länge und antwortender Bot sind einstellbar.
 - **Lurk-Rückkehr:** der Bot meldet, wie lange jemand nach einem Lurk-Befehl weg war.

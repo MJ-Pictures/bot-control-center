@@ -2480,3 +2480,15 @@ a.btn{display:inline-flex;align-items:center;justify-content:center}
 .profile-pick{display:flex;flex-direction:column;gap:6px;margin:6px 0 10px}
 .rule-row{display:grid;grid-template-columns:minmax(150px,1fr) minmax(150px,1fr) auto minmax(150px,1fr) auto;gap:8px;align-items:center;margin:8px 0}
 @media (max-width:760px){.rule-row{grid-template-columns:1fr}#accessProfilesPanel .user-add-row{grid-template-columns:1fr}}
+
+/* 9.31.0: Stream-Bingo */
+.bingo-board{display:grid;gap:6px;margin:var(--space-3) 0;max-width:820px}
+.bingo-cell{position:relative;min-height:84px;padding:20px 8px 8px;border-radius:8px;border:1px solid rgba(255,255,255,.12);background:#1c1c1f;color:#fff;font-weight:700;font-size:14px;line-height:1.2;text-align:center;cursor:pointer;overflow-wrap:anywhere}
+.bingo-cell.on{background:#62d38f;color:#0f2a1a;border-color:#62d38f}
+.bingo-cell.joker{border-style:dashed}
+.bingo-cell:disabled{cursor:default;opacity:1}
+.bingo-cell:not(:disabled):hover{outline:2px solid #62d38f}
+.bingo-co{position:absolute;left:7px;top:4px;font-size:11px;opacity:.7}
+.bingo-edit{display:grid;gap:8px;margin:var(--space-3) 0}
+.bingo-edit-cell{position:relative;display:flex;flex-direction:column;gap:4px;padding:18px 6px 6px;border:1px solid rgba(127,127,127,.3);border-radius:8px}
+.bingo-edit-cell .checkline{font-size:12px;display:flex;gap:6px;align-items:center}
