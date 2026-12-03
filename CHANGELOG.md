@@ -2,6 +2,16 @@
 
 Dieses Dokument wird aus `public/changelog.json` erzeugt, dem Protokoll, das auch die Oberfläche anzeigt. Die neueste Version steht oben.
 
+## 9.31.2 – 2026-12-04
+
+**Stream-Bingo: Belohnung mit Punkten**
+
+- Neu: optionale Belohnung in der Punktewährung des Chat-Spiels (Stream-Bingo → Einstellungen → Belohnung, standardmäßig aus).
+- Punkte pro Feld (Standard 10) bekommt, wer ein Feld grün gemacht hat: bei der Abstimmung alle Abstimmenden, beim Vorschlag der Vorschlagende nach der Bestätigung.
+- Bonus pro voller Reihe, Spalte oder Diagonale (Standard 50) für alle, die zu einem Feld dieser Linie beigetragen haben; Bonus fürs volle Board (Standard 100) für alle Beteiligten.
+- Obergrenze je Zuschauer und Bingo (Standard 300); sie gilt bis zum nächsten Start. Aufgehobene Markierungen buchen nichts zurück. Mods, die direkt markieren, bekommen keine Punkte.
+- Die Gutschrift steht in der Bingo-Meldung im Chat, im Bingo-Protokoll und in den Buchungen des Chat-Spiels („Stream-Bingo“). Ist das Chat-Spiel ausgeschaltet, wird nichts gutgeschrieben.
+
 ## 9.31.1 – 2026-12-04
 
 **Stream-Bingo: Abstimmung und Vorschläge**

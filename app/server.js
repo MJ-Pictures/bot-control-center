@@ -2657,7 +2657,11 @@ const bingo = createBingo({
   sendChat: async (...a) => await twitchRuntime.sendChat(...a),
   channelId: async () => await twitchRuntime.channelId(),
   publicBaseUrl: ()=>publicBaseUrl(),
-  isActive: ()=>moduleOn("bingo")
+  isActive: ()=>moduleOn("bingo"),
+  // 9.31.2: Belohnung in der Punktewährung des Chat-Spiels (nur wenn dieses Modul an ist)
+  reward: (list,{note})=>stubenkontrolle.creditUsers(list,{type:"bingo_reward",note,actor:"stream-bingo"}),
+  rewardAvailable: ()=>moduleOn("stubenkontrolle"),
+  pointsName: ()=>installationProfile().game.pointsName
 });
 twitchEvents.registerDynamicChatCommands(()=>bingo.chatCommands(),"Stream-Bingo",(ev,msg)=>moduleOn("bingo")?bingo.handleChat(ev,msg):false);
 const subathonActive=()=>{try{const st=subathon.getPublicState();return st?.exists&&(st.status==="running"||st.status==="paused");}catch{return false;}};

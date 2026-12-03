@@ -6892,7 +6892,7 @@ function bingoLiveHtml(data,canEdit){
 function bingoLogHtml(data){
   const names={mark:"markiert",unmark:"aufgehoben",reset:"zurückgesetzt",start:"gestartet",end:"beendet",reopen:"fortgesetzt",restore:"aus Backup wiederhergestellt",suggest:"vorgeschlagen",reject:"abgelehnt"};
   const src={chat:"Chat",web:"Control Center",vote:"Abstimmung",suggest:"Vorschlag"};
-  const rows=(data.log||[]).slice(0,40).map(x=>`<tr><td>${esc(fmtFaDate(x.at))}</td><td>${esc(names[x.action]||x.action)}${x.coord?` · ${esc(x.coord)}`:""}${x.bingo?.length?` · Bingo: ${esc(x.bingo.join(", "))}`:""}${x.blackout?" · Volles Board":""}</td><td>${esc(x.user||"")}</td><td>${esc(src[x.source]||x.source||"")}</td></tr>`).join("");
+  const rows=(data.log||[]).slice(0,40).map(x=>`<tr><td>${esc(fmtFaDate(x.at))}</td><td>${esc(names[x.action]||x.action)}${x.coord?` · ${esc(x.coord)}`:""}${x.bingo?.length?` · Bingo: ${esc(x.bingo.join(", "))}`:""}${x.blackout?" · Volles Board":""}${x.rewards?.length?` · 🎁 ${esc(x.rewards.map(r=>`${r.name} +${r.amount}`).join(", "))}`:""}</td><td>${esc(x.user||"")}</td><td>${esc(src[x.source]||x.source||"")}</td></tr>`).join("");
   return rows?`<table><thead><tr><th>Zeit</th><th>Aktion</th><th>Von</th><th>Quelle</th></tr></thead><tbody>${rows}</tbody></table>`:`<p class="hint">Noch keine Einträge.</p>`;
 }
 // Klicks im Live-Board (Feld markieren/aufheben, Vorschlag bestätigen/ablehnen); nach jeder Aktualisierung neu verbunden.
@@ -6906,7 +6906,7 @@ function bindBingoLive(canEdit){
 async function renderBingo(silent=false){
   const root=$("bingo");if(!root||!hasCapability("twitch.bingo.view"))return;
   let data;try{data=await faRequest("/api/bingo");}catch(e){root.innerHTML=`<div class="card error">Stream-Bingo konnte nicht geladen werden: ${esc(e.message)}</div>`;return;}
-  const canEdit=hasCapability("twitch.bingo.edit"),b=data.board,c=data.config,o=c.overlay||{},running=b.status==="running";
+  const canEdit=hasCapability("twitch.bingo.edit"),b=data.board,c=data.config,o=c.overlay||{},rw=c.rewards||{},running=b.status==="running";
   const statusText={draft:"In Bearbeitung",running:"Läuft",ended:"Beendet"}[b.status]||b.status;
   const sizeOpts=[3,4,5].map(n=>`<option value="${n}" ${b.size===n?"selected":""}>${n} × ${n}</option>`).join("");
   const editCells=b.cells.map((x,i)=>`<div class="bingo-edit-cell"><span class="bingo-co">${esc(x.coord)}</span><input data-bingo-text="${i}" maxlength="60" value="${esc(x.text)}" placeholder="${x.joker?"Joker":"Ereignis"}" ${canEdit?"":"disabled"}><label class="checkline"><input type="checkbox" data-bingo-joker="${i}" ${x.joker?"checked":""} ${canEdit?"":"disabled"}> Joker</label></div>`).join("");
@@ -6956,7 +6956,18 @@ async function renderBingo(silent=false){
         <label class="checkline"><input id="bgShowMarker" type="checkbox" ${o.showMarker?"checked":""} ${canEdit?"":"disabled"}> Kurz anzeigen, wer markiert hat</label>
         <label class="checkline"><input id="bgHideIdle" type="checkbox" ${o.hideWhenIdle?"checked":""} ${canEdit?"":"disabled"}> Overlay ausblenden, solange kein Bingo läuft</label>
       </div>
-      <p class="hint"><strong>Abstimmung:</strong> Ein Feld wird grün, sobald die eingestellte Zahl verschiedener Zuschauer es innerhalb des Zeitfensters nennt; das Overlay zeigt den Stand (z. B. 2/3). <strong>Vorschlag:</strong> Der erste Zuschauer, der ein Feld nennt, schlägt es vor; das Feld blinkt im Overlay, bis ein Mod es mit <code>!ok…</code> oder hier bestätigt, mit <code>!un…</code> ablehnt oder der Vorschlag verfällt. In beiden Modi markieren Broadcaster und Mods sofort. Die Pause verhindert, dass ein Zuschauer viele Felder hintereinander nennt. Die Punkte-Belohnung folgt in 9.31.2.</p>
+      <p class="hint"><strong>Abstimmung:</strong> Ein Feld wird grün, sobald die eingestellte Zahl verschiedener Zuschauer es innerhalb des Zeitfensters nennt; das Overlay zeigt den Stand (z. B. 2/3). <strong>Vorschlag:</strong> Der erste Zuschauer, der ein Feld nennt, schlägt es vor; das Feld blinkt im Overlay, bis ein Mod es mit <code>!ok…</code> oder hier bestätigt, mit <code>!un…</code> ablehnt oder der Vorschlag verfällt. In beiden Modi markieren Broadcaster und Mods sofort. Die Pause verhindert, dass ein Zuschauer viele Felder hintereinander nennt.</p>
+      <h4>Belohnung (${esc(data.pointsName)})</h4>
+      ${data.rewardsAvailable?"":`<p class="hint warning-box">Das Chat-Spiel („${esc(data.pointsName)}“) ist ausgeschaltet. Solange es aus ist, werden keine Punkte gutgeschrieben.</p>`}
+      <div class="form-grid fa-form">
+        <label class="checkline"><input id="bgRwOn" type="checkbox" ${rw.enabled?"checked":""} ${canEdit?"":"disabled"}> Punkte gutschreiben</label>
+        <label>Punkte pro Feld<input id="bgRwField" type="number" min="0" max="10000" value="${rw.fieldPoints}" ${canEdit?"":"disabled"}></label>
+        <label>Bonus pro Reihe/Spalte/Diagonale<input id="bgRwLine" type="number" min="0" max="10000" value="${rw.linePoints}" ${canEdit?"":"disabled"}></label>
+        <label>Bonus volles Board<input id="bgRwFull" type="number" min="0" max="100000" value="${rw.blackoutPoints}" ${canEdit?"":"disabled"}></label>
+        <label>Höchstens pro Zuschauer und Bingo<input id="bgRwMax" type="number" min="0" max="1000000" value="${rw.maxPerBoard}" ${canEdit?"":"disabled"}></label>
+      </div>
+      <p class="hint"><strong>Punkte pro Feld</strong> bekommt, wer ein Feld grün gemacht hat: bei der Abstimmung alle, die abgestimmt haben, beim Vorschlag der Vorschlagende (nach Bestätigung). Den <strong>Bonus pro Reihe</strong> bekommen alle, die zu einem Feld dieser Reihe beigetragen haben; den <strong>Bonus volles Board</strong> alle, die zu irgendeinem Feld beigetragen haben. Mods, die direkt markieren, und der Modus „Nur Broadcaster und Mods“ bringen keine Punkte. Wird eine Markierung aufgehoben, bleiben gutgeschriebene Punkte bestehen; die Obergrenze verhindert, dass sich Aufheben und neu Markieren lohnt. Die Buchungen erscheinen beim Chat-Spiel als „Stream-Bingo“.</p>
+      ${(data.rewardTotals||[]).length?`<p class="hint">Dieses Bingo bisher: ${data.rewardTotals.map(x=>`${esc(x.name)} ${x.amount}`).join(" · ")}</p>`:""}
       ${canEdit?'<div class="row wrap"><button id="bgConfigSave">Einstellungen speichern</button></div>':""}
     </div>
     <div class="card"><h3>OBS-Browserquelle</h3><p><code>${esc(data.overlayUrl)}</code></p><p class="hint">Als Browserquelle einfügen. Bei 100 % braucht ein 4×4-Board etwa 760 × 680 Pixel, ein 5×5-Board etwa 950 × 830 Pixel; die Größe lässt sich oben in Prozent anpassen.</p></div>
@@ -6979,7 +6990,8 @@ async function renderBingo(silent=false){
   root.querySelectorAll("[data-bingo-del]").forEach(el=>el.addEventListener("click",async()=>{if(!await askConfirm({title:"Vorlage löschen",text:"Die Vorlage wird endgültig gelöscht.",confirmLabel:"LÖSCHEN",cancelLabel:"ABBRECHEN",danger:true}))return;const j=await bingoPost("/api/bingo/template/delete",{id:el.dataset.bingoDel},"Vorlage gelöscht.");if(j)renderBingo(true);}));
   $("bgConfigSave")?.addEventListener("click",async()=>{
     const j=await bingoPost("/api/bingo/config",{markMode:$("bgMode").value,allowVip:$("bgVip").checked,chatReplies:$("bgReplies").value,
-      voteThreshold:Number($("bgVoteN").value),voteWindowSeconds:Number($("bgVoteWin").value),suggestExpireSeconds:Number($("bgSuggestExp").value),userCooldownSeconds:Number($("bgCooldown").value),overlay:{
+      voteThreshold:Number($("bgVoteN").value),voteWindowSeconds:Number($("bgVoteWin").value),suggestExpireSeconds:Number($("bgSuggestExp").value),userCooldownSeconds:Number($("bgCooldown").value),
+      rewards:{enabled:$("bgRwOn").checked,fieldPoints:Number($("bgRwField").value),linePoints:Number($("bgRwLine").value),blackoutPoints:Number($("bgRwFull").value),maxPerBoard:Number($("bgRwMax").value)},overlay:{
       scale:Number($("bgScale").value),cellOpacity:Number($("bgOpacity").value),cellColor:$("bgCellColor").value,textColor:$("bgTextColor").value,
       markColor:$("bgMarkColor").value,markTextColor:$("bgMarkTextColor").value,showTitle:$("bgShowTitle").checked,showCoords:$("bgShowCoords").checked,
       showMarker:$("bgShowMarker").checked,hideWhenIdle:$("bgHideIdle").checked}},"Einstellungen gespeichert.");
@@ -7752,7 +7764,7 @@ function stubenBookingTypeLabel(type){
     transfer_out:"Transfer",transfer_in:"Transfer",admin_credit:"Admin-Gutschrift",daily:"Daily",gift:"Geschenk (!gift)",
     starter:"Startguthaben",round_reserve:"Rundeneinsatz",round_payout:"Rundengewinn",
     round_loss:"Rundenverlust",round_abort_refund:"Rückerstattung",admin_round_refund:"Admin-Rückerstattung",
-    round_reset_forfeit:"Reset-Verfall",reset_all:"Gesamtreset"
+    round_reset_forfeit:"Reset-Verfall",reset_all:"Gesamtreset",bingo_reward:"Stream-Bingo"
   })[type]||type;
 }
 function stubenPrepareTransactions(rows=[]){

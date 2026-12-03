@@ -606,6 +606,19 @@ function createStubenkontrolle({dataDir,storage=null,storageKey="stubenkontrolle
     tx(s,"admin_credit",{userId:a.userId,amount:n,note:String(note||"Admin-Gutschrift"),actor}); write(s);
     return {...a,total:a.balance+a.reserved};
   }
+  // 9.31.2: Gutschriften anderer Module (Stream-Bingo) per Twitch-User-ID, ohne Startguthaben. Eine Buchung je Nutzer.
+  function creditUsers(list,{type="module_reward",note="",actor=null,meta=null}={}){
+    if(!Array.isArray(list)||!list.length)return [];
+    const s=read(),out=[];
+    for(const u of list.slice(0,200)){
+      const n=Math.round(Number(u?.amount)||0); if(!u?.id||n<=0)continue;
+      const a=account(s,{id:u.id,login:u.login,name:u.name},{grantStarter:false}); a.balance+=n; a.updatedAt=nowIso();
+      tx(s,type,{userId:a.userId,amount:n,note:String(note||"Gutschrift"),actor,meta});
+      out.push({userId:a.userId,name:a.name,amount:n});
+    }
+    if(out.length)write(s);
+    return out;
+  }
   function refundRound({roundId,userId=null,actor}){
     const s=read(); const r=s.rounds.find(x=>x.id===roundId); if(!r) throw new Error("Runde nicht gefunden.");
     if(r.invalidatedByReset||Number(r.generation||0)<Number(s.resetGeneration||0)) throw new Error(`Diese Runde wurde durch einen ${names().pointsName}-Reset endgültig ungültig gemacht.`);
@@ -691,7 +704,7 @@ function createStubenkontrolle({dataDir,storage=null,storageKey="stubenkontrolle
     setInterval(()=>{ for(const c of [...clients]) sendWs(c,overlayState()); },20_000).unref?.();
   }
 
-  return {ensureFile,recoverOnStartup,handleChat,chatCommands,names,summary,listAccounts,listRounds,transactions,updateConfig,setOverlayAccess,adminCredit,refundRound,resetAll,exportBackup,restoreBackup,testOverlay,overlayStatus,attachWebSocket,readState:read};
+  return {ensureFile,recoverOnStartup,handleChat,chatCommands,names,summary,listAccounts,listRounds,transactions,updateConfig,setOverlayAccess,adminCredit,creditUsers,refundRound,resetAll,exportBackup,restoreBackup,testOverlay,overlayStatus,attachWebSocket,readState:read};
 }
 
 module.exports={createStubenkontrolle,DEFAULT_CONFIG,CHAT_COMMANDS};

@@ -3,7 +3,10 @@
 // Control Center markiert, Overlay per SSE. Aufbau wie app/subathon.js (Zustand als Dokument, serialisierte Schreibvorgänge).
 // 9.31.0: Markieren durch Broadcaster/Mods (optional VIPs).
 // 9.31.1: Markier-Modi „Abstimmung“ (N verschiedene Zuschauer in X Sekunden) und „Vorschlag + Bestätigung“ (!ok1a / Klick),
-//         Pause pro Zuschauer. Mods markieren in jedem Modus sofort. Die Punkte-Belohnung folgt in 9.31.2.
+//         Pause pro Zuschauer. Mods markieren in jedem Modus sofort.
+// 9.31.2: optionale Belohnung in der Punktewährung des Chat-Spiels: Punkte für Zuschauer, die ein Feld per Abstimmung
+//         oder Vorschlag grün gemacht haben, Bonus für alle Beteiligten einer vollen Reihe und des vollen Boards,
+//         Obergrenze je Zuschauer und Bingo. Mods, die direkt markieren, bekommen nichts. Kein Rückbuchen beim Aufheben.
 const fs = require("fs");
 const crypto = require("crypto");
 const { createSseLimiter, rejectTooMany } = require("../shared/sse-limits");
@@ -19,7 +22,8 @@ const DEFAULT_OVERLAY = Object.freeze({
   scale: 100, cellOpacity: 92, cellColor: "#1c1c1f", markColor: "#62d38f", textColor: "#ffffff", markTextColor: "#0f2a1a",
   showTitle: true, showCoords: true, showMarker: false, hideWhenIdle: true
 });
-const DEFAULT_CONFIG = Object.freeze({ markMode: "mods", allowVip: false, chatReplies: "bingo", bot: "", voteThreshold: 3, voteWindowSeconds: 60, suggestExpireSeconds: 120, userCooldownSeconds: 10, overlay: DEFAULT_OVERLAY });
+const DEFAULT_REWARDS = Object.freeze({ enabled: false, fieldPoints: 10, linePoints: 50, blackoutPoints: 100, maxPerBoard: 300 });
+const DEFAULT_CONFIG = Object.freeze({ markMode: "mods", allowVip: false, chatReplies: "bingo", bot: "", voteThreshold: 3, voteWindowSeconds: 60, suggestExpireSeconds: 120, userCooldownSeconds: 10, rewards: DEFAULT_REWARDS, overlay: DEFAULT_OVERLAY });
 
 const coordOf = (i, size) => `${Math.floor(i / size) + 1}${LETTERS[i % size].toUpperCase()}`;
 function indexOf(coord, size) {
@@ -38,7 +42,8 @@ function linesOf(size) {
 }
 const fieldCommands = (size) => { const out = []; for (let i = 0; i < size * size; i++) out.push(`!${coordOf(i, size).toLowerCase()}`); return out; };
 
-function createBingo({ file, storage = null, storageKey = "bingo", audit = () => {}, sendChat = async () => ({ ok: false }), publicBaseUrl = "", channelId = () => "", isActive = () => true }) {
+function createBingo({ file, storage = null, storageKey = "bingo", audit = () => {}, sendChat = async () => ({ ok: false }), publicBaseUrl = "", channelId = () => "", isActive = () => true,
+  reward = null, rewardAvailable = () => typeof reward === "function", pointsName = () => "Punkte" }) {
   const clients = new Set();
   const sseLimiter = createSseLimiter({ max: 20, perIp: 4 });
   let tx = Promise.resolve();
@@ -50,8 +55,8 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
   const text = (v, max = MAX_TEXT) => String(v ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
   const atomicWrite = (p, obj) => { const tmp = `${p}.tmp-${process.pid}-${Date.now()}`; fs.writeFileSync(tmp, JSON.stringify(obj, null, 2)); fs.renameSync(tmp, p); };
 
-  const emptyCells = (size) => Array.from({ length: size * size }, () => ({ text: "", joker: false, marked: false, markedBy: null, markedAt: null }));
-  const defaultBoard = () => ({ id: newId("bb"), title: "Stream-Bingo", size: 4, cells: emptyCells(4), status: "draft", startedAt: null, endedAt: null, lines: [], blackout: false, lastEvent: null, pending: {}, cooldowns: {} });
+  const emptyCells = (size) => Array.from({ length: size * size }, () => ({ text: "", joker: false, marked: false, markedBy: null, markedAt: null, contributors: [] }));
+  const defaultBoard = () => ({ id: newId("bb"), title: "Stream-Bingo", size: 4, cells: emptyCells(4), status: "draft", startedAt: null, endedAt: null, lines: [], blackout: false, lastEvent: null, pending: {}, cooldowns: {}, rewards: {} });
 
   function normalizeOverlay(o) {
     const x = { ...DEFAULT_OVERLAY, ...(o && typeof o === "object" ? o : {}) };
@@ -61,6 +66,11 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
       textColor: color(x.textColor, DEFAULT_OVERLAY.textColor), markTextColor: color(x.markTextColor, DEFAULT_OVERLAY.markTextColor),
       showTitle: x.showTitle !== false, showCoords: x.showCoords !== false, showMarker: x.showMarker === true, hideWhenIdle: x.hideWhenIdle !== false
     };
+  }
+  function normalizeRewards(r) {
+    const x = { ...DEFAULT_REWARDS, ...(r && typeof r === "object" ? r : {}) };
+    return { enabled: x.enabled === true, fieldPoints: clampInt(x.fieldPoints, 0, 10000, 10), linePoints: clampInt(x.linePoints, 0, 10000, 50),
+      blackoutPoints: clampInt(x.blackoutPoints, 0, 100000, 100), maxPerBoard: clampInt(x.maxPerBoard, 0, 1000000, 300) };
   }
   function normalizeConfig(c) {
     const x = { ...DEFAULT_CONFIG, ...(c && typeof c === "object" ? c : {}) };
@@ -73,6 +83,7 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
       voteWindowSeconds: clampInt(x.voteWindowSeconds, 10, 600, 60),
       suggestExpireSeconds: clampInt(x.suggestExpireSeconds, 15, 900, 120),
       userCooldownSeconds: clampInt(x.userCooldownSeconds, 0, 300, 10),
+      rewards: normalizeRewards(x.rewards),
       overlay: normalizeOverlay(x.overlay)
     };
   }
@@ -80,7 +91,8 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
     const out = emptyCells(size);
     if (Array.isArray(list)) for (let i = 0; i < out.length; i++) {
       const c = list[i]; if (!c || typeof c !== "object") continue;
-      out[i] = { text: text(c.text), joker: c.joker === true, marked: c.marked === true || c.joker === true, markedBy: c.markedBy ? text(c.markedBy, 40) : null, markedAt: c.markedAt || null };
+      out[i] = { text: text(c.text), joker: c.joker === true, marked: c.marked === true || c.joker === true, markedBy: c.markedBy ? text(c.markedBy, 40) : null, markedAt: c.markedAt || null,
+        contributors: Array.isArray(c.contributors) ? c.contributors.filter(u => u && u.id).slice(0, 60).map(u => ({ id: String(u.id), login: text(u.login, 40), name: text(u.name, 40) })) : [] };
     }
     return out;
   }
@@ -91,7 +103,7 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
     for (const [k, v] of Object.entries(p)) {
       const i = Number(k);
       if (!Number.isInteger(i) || i < 0 || i >= n || !v || typeof v !== "object" || !["vote", "suggest"].includes(v.kind)) continue;
-      out[i] = { kind: v.kind, users: (Array.isArray(v.users) ? v.users : []).filter(u => u && u.id).slice(0, 60).map(u => ({ id: String(u.id), name: text(u.name, 40), at: u.at || null })), since: v.since || null, until: v.until || null };
+      out[i] = { kind: v.kind, users: (Array.isArray(v.users) ? v.users : []).filter(u => u && u.id).slice(0, 60).map(u => ({ id: String(u.id), login: text(u.login, 40), name: text(u.name, 40), at: u.at || null })), since: v.since || null, until: v.until || null };
     }
     return out;
   }
@@ -105,6 +117,7 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
       startedAt: b.startedAt || null, endedAt: b.endedAt || null,
       lines: Array.isArray(b.lines) ? b.lines.filter(k => typeof k === "string").slice(0, 20) : [],
       blackout: b.blackout === true, lastEvent: b.lastEvent && typeof b.lastEvent === "object" ? b.lastEvent : null,
+      rewards: b.rewards && typeof b.rewards === "object" && !Array.isArray(b.rewards) ? b.rewards : {},
       pending: normalizePending(b.pending, size * size), cooldowns: b.cooldowns && typeof b.cooldowns === "object" && !Array.isArray(b.cooldowns) ? b.cooldowns : {}
     };
   }
@@ -219,17 +232,46 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
     if (cell.joker) return { ok: true, changed: false, coord, joker: true };
     if (cell.marked === marked) return { ok: true, changed: false, coord };
     cell.marked = marked; cell.markedBy = marked ? actor : null; cell.markedAt = marked ? nowIso() : null;
+    cell.contributors = marked && Array.isArray(users) ? users.map(u => ({ id: String(u.id), login: u.login || "", name: u.name || "" })) : [];
     const r = recompute(b);
     const result = { ok: true, changed: true, coord, text: cell.text, added: r.added.map(l => l.label), blackout: r.blackoutNew };
     evt(b, r.blackoutNew ? "blackout" : r.added.length ? "bingo" : marked ? "mark" : "unmark", { coord, cell: index, by: actor, lines: r.added.map(l => l.key) });
     delete b.pending[index];
     logEntry(s, { action: marked ? "mark" : "unmark", coord, user: actor, source, users: users || undefined, bingo: result.added, blackout: result.blackout });
     result.chat = marked ? bingoText(b, { added: r.added, blackout: r.blackoutNew }) : "";
+    if (marked) settleRewards(s, index, r, result);
     return result;
   }
+  // ── Belohnung (9.31.2) ──
+  function settleRewards(s, index, r, result) {
+    const cfg = s.config.rewards, b = s.board;
+    if (!cfg.enabled || !rewardAvailable()) return;
+    const due = new Map(); // userId → { id, login, name, amount }
+    const give = (u, n) => { if (!u?.id || n <= 0) return; const e = due.get(u.id) || { id: u.id, login: u.login, name: u.name, amount: 0 }; e.amount += n; due.set(u.id, e); };
+    for (const u of b.cells[index].contributors) give(u, cfg.fieldPoints);
+    const contributorsOf = (cells) => { const m = new Map(); for (const i of cells) for (const u of b.cells[i].contributors) m.set(u.id, u); return [...m.values()]; };
+    for (const l of r.added) for (const u of contributorsOf(l.cells)) give(u, cfg.linePoints);
+    if (r.blackoutNew) for (const u of contributorsOf(b.cells.map((_, i) => i))) give(u, cfg.blackoutPoints);
+    const list = [];
+    for (const e of due.values()) {
+      const already = Number(b.rewards[e.id]?.amount || 0), room = cfg.maxPerBoard > 0 ? Math.max(0, cfg.maxPerBoard - already) : 0;
+      const amount = Math.min(e.amount, room);
+      if (amount > 0) { list.push({ ...e, amount }); b.rewards[e.id] = { amount: already + amount, name: e.name || e.login || e.id }; }
+    }
+    if (!list.length) return;
+    try {
+      Promise.resolve(reward(list, { note: `Stream-Bingo ${result.coord}${r.added.length ? ` · ${r.added.map(l => l.label).join(", ")}` : ""}${r.blackoutNew ? " · volles Board" : ""}` })).catch(e => console.warn("⚠️ Bingo-Belohnung:", e?.message || e));
+    } catch (e) { console.warn("⚠️ Bingo-Belohnung:", e?.message || e); return; }
+    result.rewards = list.map(x => ({ name: x.name, amount: x.amount }));
+    s.log[s.log.length - 1].rewards = result.rewards;
+    const fmt = list.map(x => `${x.name} +${x.amount}`).join(", ");
+    const pn = (() => { try { return pointsName() || "Punkte"; } catch { return "Punkte"; } })();
+    if (s.config.chatReplies !== "off" && (result.chat || s.config.chatReplies === "all")) result.chat = `${result.chat || `✅ Feld ${result.coord}: ${result.text || "—"}`} 🎁 ${pn}: ${fmt}`;
+  }
+
   function resetMarks(s) {
     const b = s.board;
-    for (const c of b.cells) if (!c.joker) { c.marked = false; c.markedBy = null; c.markedAt = null; } else { c.marked = true; }
+    for (const c of b.cells) { c.contributors = []; if (!c.joker) { c.marked = false; c.markedBy = null; c.markedAt = null; } else { c.marked = true; } }
     b.lines = []; b.blackout = false; b.pending = {}; b.cooldowns = {}; recompute(b);
   }
 
@@ -250,6 +292,7 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
     const msgId = String(ev?.message_id || "");
     const user = text(ev?.chatter_user_name || ev?.chatter_user_login || "Zuschauer", 40);
     const userId = String(ev?.chatter_user_id || ev?.chatter_user_login || user);
+    const login = text(ev?.chatter_user_login || "", 40).toLowerCase();
     const ch = await Promise.resolve().then(() => channelId()).catch(() => "");
     const role = roleOf(ev, ch);
     return transact(async (s) => {
@@ -283,8 +326,8 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
         }
         if (prefix === "ok") {
           if (!p || p.kind !== "suggest") return true;
-          const r = applyMark(s, idx, true, user, "suggest", p.users.map(u => ({ id: u.id, name: u.name })));
-          if (r.changed) { if (r.chat) chat(s, r.chat); else if (s.config.chatReplies !== "off") chat(s, `✅ ${r.coord} bestätigt (Vorschlag von ${p.users[0]?.name || "?"}): ${r.text || "—"}`); }
+          const r = applyMark(s, idx, true, user, "suggest", p.users.map(u => ({ id: u.id, login: u.login, name: u.name })));
+          if (r.changed) { if (r.chat && (r.added?.length || r.blackout || r.rewards)) chat(s, r.chat); else if (s.config.chatReplies !== "off") chat(s, `✅ ${r.coord} bestätigt (Vorschlag von ${p.users[0]?.name || "?"}): ${r.text || "—"}`); }
           return true;
         }
         announce(applyMark(s, idx, false, user, "chat"), "un");
@@ -301,12 +344,12 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
       if (mode === "vote") {
         const p = b.pending[idx] || (b.pending[idx] = { kind: "vote", users: [], since: nowIso(), until: null });
         if (p.users.some(u => u.id === userId)) return true;
-        p.users.push({ id: userId, name: user, at: new Date(at).toISOString() });
+        p.users.push({ id: userId, login, name: user, at: new Date(at).toISOString() });
         prunePending(s, at);
         if (p.users.length >= s.config.voteThreshold) {
           const names = p.users.map(u => u.name);
           const label = `${names.slice(0, 3).join(", ")}${names.length > 3 ? ` +${names.length - 3}` : ""}`;
-          announce(applyMark(s, idx, true, label, "vote", p.users.map(u => ({ id: u.id, name: u.name }))), "");
+          announce(applyMark(s, idx, true, label, "vote", p.users.map(u => ({ id: u.id, login: u.login, name: u.name }))), "");
         } else {
           evt(b, "vote", { coord, cell: idx, by: user, count: p.users.length, needed: s.config.voteThreshold });
           if (s.config.chatReplies === "all") chat(s, `🗳️ ${coord}: ${p.users.length}/${s.config.voteThreshold} Stimmen`);
@@ -315,7 +358,7 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
       }
       // mode === "suggest": der erste Vorschlag zählt, bis er bestätigt, abgelehnt oder abgelaufen ist.
       if (b.pending[idx]) return true;
-      b.pending[idx] = { kind: "suggest", users: [{ id: userId, name: user, at: new Date(at).toISOString() }], since: nowIso(), until: new Date(at + s.config.suggestExpireSeconds * 1000).toISOString() };
+      b.pending[idx] = { kind: "suggest", users: [{ id: userId, login, name: user, at: new Date(at).toISOString() }], since: nowIso(), until: new Date(at + s.config.suggestExpireSeconds * 1000).toISOString() };
       evt(b, "suggest", { coord, cell: idx, by: user });
       logEntry(s, { action: "suggest", coord, user, source: "chat" });
       if (s.config.chatReplies !== "off") chat(s, `💡 Vorschlag ${coord} („${b.cells[idx].text || "—"}“) von ${user}. Mods bestätigen mit !ok${coord.toLowerCase()} oder lehnen mit !un${coord.toLowerCase()} ab.`);
@@ -333,7 +376,10 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
       log: s.log.slice(-100).reverse(),
       pending: Object.keys(s.board.pending).map(Number).sort((a, b) => a - b).map(i => ({ index: i, coord: coordOf(i, s.board.size), text: s.board.cells[i].text, ...pendingView(s, i), users: s.board.pending[i].users.map(u => u.name) })).filter(x => x.kind),
       commands: { fields: `${fieldCommands(s.board.size)[0]} … ${fieldCommands(s.board.size).slice(-1)[0]}`, undo: "!un1a …", confirm: "!ok1a …", reset: "!bingoreset", info: "!bingo" },
-      overlayUrl: base ? `${base}/bingo/overlay` : "/bingo/overlay"
+      overlayUrl: base ? `${base}/bingo/overlay` : "/bingo/overlay",
+      rewardsAvailable: (() => { try { return !!rewardAvailable(); } catch { return false; } })(),
+      pointsName: (() => { try { return pointsName() || "Punkte"; } catch { return "Punkte"; } })(),
+      rewardTotals: Object.entries(s.board.rewards || {}).map(([id, r]) => ({ id, amount: Number(r?.amount || 0), name: r?.name || id })).sort((a, b) => b.amount - a.amount).slice(0, 50)
     };
   }
   const getAdminState = () => { const s = read(); prunePending(s); return adminStateFrom(s); };
@@ -363,7 +409,7 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
   function updateConfig(body, actor) {
     return transact(async (s) => {
       const before = s.config.markMode;
-      s.config = normalizeConfig({ ...s.config, ...(body || {}), overlay: { ...s.config.overlay, ...((body && body.overlay) || {}) } });
+      s.config = normalizeConfig({ ...s.config, ...(body || {}), overlay: { ...s.config.overlay, ...((body && body.overlay) || {}) }, rewards: { ...s.config.rewards, ...((body && body.rewards) || {}) } });
       if (s.config.markMode !== before) s.board.pending = {}; // offene Stimmen/Vorschläge gehören zum alten Modus
       audit(actor, "bingo.config", { section: "bingo", markMode: s.config.markMode, chatReplies: s.config.chatReplies });
       return adminStateFrom(s);
@@ -377,7 +423,7 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
       if (name === "start") {
         if (b.status === "running") throw new Error("Das Bingo läuft bereits.");
         if (b.cells.some(c => !c.joker && !c.text)) throw new Error("Bitte erst alle Felder beschriften (oder als Joker markieren).");
-        b.status = "running"; b.startedAt = nowIso(); b.endedAt = null; resetMarks(s); evt(b, "start");
+        b.status = "running"; b.startedAt = nowIso(); b.endedAt = null; resetMarks(s); b.rewards = {}; evt(b, "start");
         logEntry(s, { action: "start", user: actor, source: "web" });
       } else if (name === "end") {
         if (b.status !== "running") throw new Error("Das Bingo läuft nicht.");
@@ -400,7 +446,7 @@ function createBingo({ file, storage = null, storageKey = "bingo", audit = () =>
         const idx = clampInt(body?.index, -1, 24, -1), p = b.pending[idx];
         if (!p) throw new Error("Für dieses Feld gibt es keinen offenen Vorschlag (mehr).");
         if (name === "reject") { delete b.pending[idx]; logEntry(s, { action: "reject", coord: coordOf(idx, b.size), user: actor, source: "web" }); }
-        else { const r = applyMark(s, idx, true, actor, p.kind === "vote" ? "vote" : "suggest", p.users.map(u => ({ id: u.id, name: u.name }))); if (!r.ok) throw new Error(r.error); if (r.changed && r.chat) chat(s, r.chat); }
+        else { const r = applyMark(s, idx, true, actor, p.kind === "vote" ? "vote" : "suggest", p.users.map(u => ({ id: u.id, login: u.login, name: u.name }))); if (!r.ok) throw new Error(r.error); if (r.changed && r.chat) chat(s, r.chat); }
       } else if (name === "shuffle") {
         if (b.status === "running") throw new Error("Mischen geht nur, solange das Bingo nicht läuft.");
         const free = b.cells.map((c, i) => (c.joker ? -1 : i)).filter(i => i >= 0);
