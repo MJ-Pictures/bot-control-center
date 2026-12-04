@@ -2,6 +2,16 @@
 
 Dieses Dokument wird aus `public/changelog.json` erzeugt, dem Protokoll, das auch die Oberfläche anzeigt. Die neueste Version steht oben.
 
+## 9.33.0 – 2026-12-04
+
+**Programm (Timetable) für Events**
+
+- Neu: Modul „Programm“ (Live-Zentrale → Programm, Schalter unter Administration → Integrationen → Module, standardmäßig aus). Programmpunkte mit Startzeit, optionalem Ende und Untertitel/Gast; Event-Titel optional.
+- Was gerade läuft und was als Nächstes kommt, ergibt sich automatisch aus der Uhrzeit (deutsche Zeit). Per Knopf lässt sich vor- und zurückschalten oder ein Punkt direkt als „Jetzt“ setzen; „Zurück zur Uhrzeit“ hebt das auf. Eine Verspätung verschiebt alle Punkte, die noch nicht begonnen hatten.
+- Anzeigen als OBS-Browserquellen ohne Hintergrund, beliebig viele, je Anzeige eigene Adresse und Einstellungen: „Timetable“ für den Pausenscreen (Uhrzeiten, Untertitel, Markierung JETZT/UP NEXT, vergangene Punkte, Event-Titel, Anzahl) und „Ecke“ für die Szenen (oben/unten, links/rechts; Als Nächstes, Jetzt läuft, Uhrzeit, Countdown „in 12 Min.“, Untertitel).
+- Beschriftungen, Schriftgröße, Farben und ein abschaltbarer Kasten hinter dem Text sind je Anzeige einstellbar. Die Anzeigen schalten sekundengenau selbst weiter, Änderungen im Control Center kommen sofort an.
+- Programm und Anzeigen sind Teil des Backups (Abschnitt „Programm (Timetable)“).
+
 ## 9.32.0 – 2026-12-04
 
 **Abspann für das Outro**

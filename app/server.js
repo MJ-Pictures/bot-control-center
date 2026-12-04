@@ -8,6 +8,7 @@ const { createFollowathon } = require("./followathon");
 const { createSubathon } = require("./subathon");
 const { createBingo } = require("./bingo"); // 9.31.0
 const { createCredits } = require("./credits"); // 9.32.0
+const { createTimetable } = require("./timetable"); // 9.33.0
 const { createFollowerAlert } = require("./follower-alert");
 const { createChatOverlay, createBadgeCache } = require("./chat-overlay");
 const accessProfiles = require("./access-profiles");
@@ -1086,6 +1087,8 @@ const PUBLIC_API_ROUTES=new Set([
   "/api/bingo/public/state",
   "/api/bingo/public/stream",
   "/api/credits/public/state",
+  "/api/timetable/public/state",
+  "/api/timetable/public/stream",
   "/api/followathon/public/stream",
   "/api/follower-alert/public/stream",
   "/api/follower-alert/public/state",
@@ -1364,6 +1367,7 @@ function apiCapabilityFor(pathname,method){
   if(p==="/api/status"||p==="/api/dashboard-summary")return"twitch.dashboard.view";
   if(p.startsWith("/api/followathon"))return p.includes("/public/")?null:"twitch.followathon.view";
   if(p.startsWith("/api/subathon"))return p.includes("/public/")?null:"twitch.subathon.view";
+  if(p.startsWith("/api/timetable"))return p.includes("/public/")?null:(write?"twitch.followathon.edit":"twitch.followathon.view"); // 9.33.0 wie die übrigen Overlays
   if(p.startsWith("/api/credits"))return p.includes("/public/")?null:(write?"twitch.followathon.edit":"twitch.followathon.view"); // 9.32.0 wie die übrigen Overlays
   if(p.startsWith("/api/bingo"))return p.includes("/public/")?null:(write?"twitch.bingo.edit":"twitch.bingo.view"); // 9.31.0
   if(p==="/api/follower-alert")return write?"twitch.followathon.edit":"twitch.followathon.view";
@@ -1810,6 +1814,10 @@ const BACKUP_SECTIONS = {
     label:"Abspann",
     read:()=>credits.exportBackup()
   },
+  timetable: { // 9.33.0
+    label:"Programm (Timetable)",
+    read:()=>timetable.exportBackup()
+  },
   images: {
     label:"Bilder (Logo, Banner, Figur, Emblem)",
     read:()=>imageBackupRead()
@@ -1952,6 +1960,8 @@ function backupSummary(payload) {
         detail=`${Array.isArray(data.followathon?.events)?data.followathon.events.length:0} Followathon-Events`;
       }else if(key==="credits"){
         detail="Einstellungen des Abspanns";
+      }else if(key==="timetable"){
+        detail=`${Array.isArray(data.timetable?.items)?data.timetable.items.length:0} Programmpunkte, ${Array.isArray(data.timetable?.widgets)?data.timetable.widgets.length:0} Anzeigen`;
       }else if(key==="bingo"){
         detail=`${data.bingo?.board?.size||"?"}×${data.bingo?.board?.size||"?"}-Board, ${Array.isArray(data.bingo?.templates)?data.bingo.templates.length:0} Vorlagen`;
       }else if(key==="images"){
@@ -2027,6 +2037,8 @@ async function restoreBackup(payload, include, actor, out={}) {
       if(!data.followathon||typeof data.followathon!=="object"||!Array.isArray(data.followathon.events))throw new Error("Followathon-Daten im Backup sind ungültig.");
     }else if(key==="credits"){
       credits.validateBackup(data.credits);
+    }else if(key==="timetable"){
+      timetable.validateBackup(data.timetable);
     }else if(key==="bingo"){
       bingo.validateBackup(data.bingo);
     }else if(key==="publicPages"){
@@ -2116,6 +2128,8 @@ async function restoreBackup(payload, include, actor, out={}) {
       else writeJson(FILES.followathon,fa);
     }else if(key==="credits"){
       await credits.restoreBackup(data.credits);
+    }else if(key==="timetable"){
+      await timetable.restoreBackup(data.timetable);
     }else if(key==="bingo"){
       await bingo.restoreBackup(data.bingo);
     }else if(key==="images"){
@@ -2680,6 +2694,7 @@ const bingo = createBingo({
 });
 twitchEvents.registerDynamicChatCommands(()=>bingo.chatCommands(),"Stream-Bingo",(ev,msg)=>moduleOn("bingo")?bingo.handleChat(ev,msg):false);
 // 9.32.0: Abspann. Sammelt Abos (Chat-Benachrichtigung), Bits, Follows und Raids des laufenden Streams; Streamstart beginnt neu.
+const timetable = createTimetable({ file: path.join(DATA_DIR,"timetable.json"), storage: pgStore, storageKey: "timetable", audit, publicBaseUrl: ()=>publicBaseUrl() }); // 9.33.0
 const credits = createCredits({ file: path.join(DATA_DIR,"credits.json"), storage: pgStore, storageKey: "credits", audit, publicBaseUrl: ()=>publicBaseUrl() });
 twitchEvents.on("follow","Abspann",({event,metadata})=>{if(!moduleOn("credits"))return;return credits.handle("follow",event,metadata);});
 twitchEvents.on("raid","Abspann",({event,metadata})=>{if(!moduleOn("credits"))return;return credits.handle("raid",event,metadata);});
@@ -3699,7 +3714,7 @@ const server = http.createServer(async (req, res) => {
         discordInvite:"discord.channels.view",discordLevelPlayers:"discord.moderation.view",discordUserHistory:"discord.moderation.view",
         discordEmergency:"@admin",discordLogsAdmin:"@admin",updates:"@owner",
         socialOverview:"@owner",socialInstagram:"@owner",socialTikTok:"@owner",socialPublications:"@owner",socialSettings:"@owner",
-        followathon:"twitch.followathon.view",subathon:"twitch.subathon.view",bingo:"twitch.bingo.view",credits:"twitch.followathon.view",clips:"twitch.clips.view",giveaway:"twitch.giveaway.view",
+        followathon:"twitch.followathon.view",subathon:"twitch.subathon.view",bingo:"twitch.bingo.view",credits:"twitch.followathon.view",timetable:"twitch.followathon.view",clips:"twitch.clips.view",giveaway:"twitch.giveaway.view",
         moderation:"twitch.moderation.view",blocked:"twitch.blocked.view",discordOverview:"discord.dashboard.view",
         discordChannels:"discord.channels.view",discordRoles:"discord.roles.view",discordMembers:"discord.members.view",
         discordChannelTimes:"discord.channel-times.view",discordWelcome:"discord.onboarding.view",
@@ -5499,6 +5514,24 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === "/api/chat-overlay/test" && req.method === "POST") {
       const me=requireCapability(req,res,"twitch.followathon.edit");if(!me)return;
       return json(res,200,{ok:true,sent:chatOverlay.test()});
+    }
+
+    // 9.33.0: Programm (Timetable)
+    if (u.pathname === "/api/timetable/public/state" && req.method === "GET") return json(res,200,timetable.getPublicState(u.searchParams.get("w")||""));
+    if (u.pathname === "/api/timetable/public/stream" && req.method === "GET") return timetable.addSseClient(res,clientIp(req),u.searchParams.get("w")||"");
+    if (u.pathname === "/timetable/overlay" && req.method === "GET") return send(res,200,fs.readFileSync(path.join(PUBLIC_DIR,"timetable-overlay.html")),"text/html; charset=utf-8");
+    if (u.pathname === "/api/timetable" || u.pathname.startsWith("/api/timetable/")) {
+      const write=req.method!=="GET";
+      const me=requireCapability(req,res,write?"twitch.followathon.edit":"twitch.followathon.view"); if(!me)return;
+      const actor=me.login||me.name||"moderator";
+      try{
+        if(u.pathname==="/api/timetable"&&req.method==="GET")return json(res,200,timetable.getAdminState());
+        const body=write?await readBody(req):{};
+        if(u.pathname==="/api/timetable/program"&&req.method==="POST")return json(res,200,await timetable.saveProgram(body,actor));
+        if(u.pathname==="/api/timetable/widgets"&&req.method==="POST")return json(res,200,await timetable.saveWidgets(body,actor));
+        if(u.pathname==="/api/timetable/action"&&req.method==="POST")return json(res,200,await timetable.action(String(body?.action||""),body,actor));
+        return json(res,404,{error:"Unbekannte Programm-Schnittstelle."});
+      }catch(e){return json(res,400,{error:e.message});}
     }
 
     // 9.32.0: Abspann

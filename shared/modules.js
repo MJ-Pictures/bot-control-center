@@ -103,6 +103,22 @@ const MODULES = Object.freeze([
     offNote: "Events, Verlauf und Gutschriften bleiben gespeichert. Solange das Modul aus ist, werden keine Abos, Bits oder Follows gutgeschrieben und die OBS-Quelle zeigt eine leere Seite. Ausschalten ist nicht möglich, solange ein Subathon läuft oder pausiert ist.",
     runsIn: "Weboberfläche (Ereignisse kommen über den Twitch-Bot)"
   }),
+  // 9.33.0
+  Object.freeze({
+    id: "timetable",
+    label: "Programm",
+    description: "Programmplan für Events: Timetable für den Pausenscreen und kleine Ecke „Als Nächstes“ in den Szenen, automatisch nach Uhrzeit, mit Verspätung und Weiterschalten (Live-Zentrale → Programm).",
+    platform: "twitch",
+    defaultEnabled: false,
+    requires: Object.freeze([]),
+    tabs: Object.freeze(["timetable"]),
+    apiPrefixes: Object.freeze(["/api/timetable"]),
+    overlayPages: Object.freeze(["/timetable/overlay"]),
+    publicStates: Object.freeze(["/api/timetable/public/state"]),
+    publicStreams: Object.freeze(["/api/timetable/public/stream"]),
+    offNote: "Programm und Anzeigen bleiben gespeichert. Solange das Modul aus ist, zeigen die OBS-Quellen eine leere Seite.",
+    runsIn: "Weboberfläche"
+  }),
   // 9.32.0
   Object.freeze({
     id: "credits",

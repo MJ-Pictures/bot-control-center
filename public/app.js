@@ -473,7 +473,7 @@ const NAV_GROUPS={
   dashboard:{label:"Übersicht",icon:"⌂",items:[{tab:"dashboard",label:"Dashboard",capability:"twitch.dashboard.view"}]},
   automation:{label:"Automatisierung",icon:"⚙",items:[{tab:"commands",label:"Commands",capability:"twitch.commands.view"},{tab:"timers",label:"Timer-Nachrichten",capability:"twitch.timers.view"},{tab:"autoreplies",label:"Auto-Replies",capability:"twitch.autoreplies.view"}]},
   community:{label:"Community",icon:"♟",items:[{tab:"events",label:"Community",capability:"twitch.community.view"},{tab:"watchtime",label:"Watchtime",capability:"twitch.watchtime.view"},{tab:"followage",label:"Followage",capability:"twitch.followage.view"},{tab:"chatters",label:"Top-Chatters",capability:"twitch.followage.view"},{tab:"team",label:"Team",capability:"twitch.team.view"},{tab:"lurk",label:"Lurk-Rückkehr",capability:"twitch.community.view",module:"lurkReturn"}]},
-  live:{label:"Live-Zentrale",icon:"●",items:[{tab:"eventprofiles",label:"Event-Profile",capability:"twitch.eventprofiles.view",module:"eventProfiles"},{tab:"stubenkontrolle",label:"Stubenkontrolle",capability:"twitch.stubenkontrolle.view",module:"stubenkontrolle"},{tab:"followathon",label:"Followathon",capability:"twitch.followathon.view",module:"followathon"},{tab:"subathon",label:"Subathon",capability:"twitch.subathon.view",module:"subathon"},{tab:"bingo",label:"Stream-Bingo",capability:"twitch.bingo.view",module:"bingo"},{tab:"credits",label:"Abspann",capability:"twitch.followathon.view",module:"credits"},{tab:"followerAlert",label:"Follower-Alert",capability:"twitch.followathon.view",module:"followerAlert"},{tab:"chatOverlay",label:"Chat-Overlay",capability:"twitch.followathon.view",module:"chatOverlay"},{tab:"clips",label:"Clips",capability:"twitch.clips.view",module:"clips"},{tab:"giveaway",label:"Gewinnspiel",capability:"twitch.giveaway.view",module:"giveaway"}]},
+  live:{label:"Live-Zentrale",icon:"●",items:[{tab:"eventprofiles",label:"Event-Profile",capability:"twitch.eventprofiles.view",module:"eventProfiles"},{tab:"stubenkontrolle",label:"Stubenkontrolle",capability:"twitch.stubenkontrolle.view",module:"stubenkontrolle"},{tab:"followathon",label:"Followathon",capability:"twitch.followathon.view",module:"followathon"},{tab:"subathon",label:"Subathon",capability:"twitch.subathon.view",module:"subathon"},{tab:"bingo",label:"Stream-Bingo",capability:"twitch.bingo.view",module:"bingo"},{tab:"credits",label:"Abspann",capability:"twitch.followathon.view",module:"credits"},{tab:"timetable",label:"Programm",capability:"twitch.followathon.view",module:"timetable"},{tab:"followerAlert",label:"Follower-Alert",capability:"twitch.followathon.view",module:"followerAlert"},{tab:"chatOverlay",label:"Chat-Overlay",capability:"twitch.followathon.view",module:"chatOverlay"},{tab:"clips",label:"Clips",capability:"twitch.clips.view",module:"clips"},{tab:"giveaway",label:"Gewinnspiel",capability:"twitch.giveaway.view",module:"giveaway"}]},
   moderation:{label:"Moderation",icon:"◆",items:[{tab:"moderation",label:"Chat-Filter",capability:"twitch.moderation.view",module:"twitchChatFilter"},{tab:"wordFilter",label:"Wortfilter",anyCapabilities:["twitch.moderation.view","twitch.blocked.view","discord.moderation.view"],module:"wordFilter"},{tab:"blocked",label:"Legacy-Wortliste",capability:"twitch.blocked.view",module:"wordFilter"}]},
   giveaway:{label:"Gewinnspiel",icon:"★",items:[{tab:"giveaway",label:"Gewinnspiel",capability:"twitch.giveaway.view",module:"giveaway"}]},
   analytics:{label:"Auswertung",icon:"▥",items:[{tab:"statistics",label:"Statistiken",capability:"twitch.statistics.view"},{tab:"activity",label:"Activity Board",capability:"twitch.activity.view"}]},
@@ -682,6 +682,7 @@ async function openNavTab(tab,{persist=true}={}){
   if(tab==="subathon")renderSubathon();
   if(tab==="bingo")renderBingo(); // 9.31.0
   if(tab==="credits")renderCredits(); // 9.32.0
+  if(tab==="timetable")renderTimetable(); // 9.33.0
   if(tab==="followerAlert")renderFollowerAlert();
   if(tab==="chatOverlay")renderChatOverlay();
   if(tab==="users")renderUsers();
@@ -4024,7 +4025,8 @@ function backupSectionLabel(key){
     discordSocial:"Discord · Social Media",
     discordCounting:"Discord · Zählspiel",
     bingo:"Stream-Bingo",
-    credits:"Abspann"
+    credits:"Abspann",
+    timetable:"Programm (Timetable)"
   })[key] || key;
 }
 
@@ -4059,6 +4061,7 @@ function renderBackupRestore(){
           <label><input type="checkbox" class="backup-export-section" value="stubenkontrolle" checked> <span><strong>${esc(gameName())} / ${esc(pointsName())}</strong><small>Konten, Runden, Buchungen und Spieleinstellungen – ohne Overlay-Schlüssel</small></span></label>
           <label><input type="checkbox" class="backup-export-section" value="bingo" checked> <span><strong>Stream-Bingo</strong><small>Board, Vorlagen und Einstellungen – ohne Protokoll</small></span></label>
           <label><input type="checkbox" class="backup-export-section" value="credits" checked> <span><strong>Abspann</strong><small>Einstellungen (die Namen des laufenden Streams werden nicht gesichert)</small></span></label>
+          <label><input type="checkbox" class="backup-export-section" value="timetable" checked> <span><strong>Programm (Timetable)</strong><small>Programmpunkte und Anzeigen</small></span></label>
           <label><input type="checkbox" class="backup-export-section" value="images" checked> <span><strong>Bilder</strong><small>Hochgeladenes Logo, Banner, Emblem und Figur (bis 20 MB)</small></span></label>
           <label><input type="checkbox" class="backup-export-section" value="publicPages" checked> <span><strong>Öffentliche Webseiten</strong><small>Entwürfe, veröffentlichte Snapshots, Stammdaten und Verifizierungsdatei</small></span></label>
         </div>
@@ -6908,6 +6911,90 @@ async function faRequest(url,options={}){
 async function faAction(action,extra={}){
   try{await faRequest("/api/followathon/action",{method:"POST",body:JSON.stringify({action,...extra})});await renderFollowathon(true);}
   catch(e){showToast(e.message,"error");}
+}
+// 9.33.0: Programm (Timetable) für Events. Programmpunkte, Steuerung, Anzeigen (Timetable / Ecke) mit eigener OBS-Adresse.
+let ttRefreshTimer=null;
+function stopTimetableRefresh(){if(ttRefreshTimer){clearInterval(ttRefreshTimer);ttRefreshTimer=null;}}
+async function renderTimetable(){
+  const root=$("timetable");if(!root||!hasCapability("twitch.followathon.view"))return;
+  let d;try{d=await faRequest("/api/timetable");}catch(e){root.innerHTML=`<div class="card error">Programm konnte nicht geladen werden: ${esc(e.message)}</div>`;return;}
+  const canEdit=hasCapability("twitch.followathon.edit"),dis=canEdit?"":"disabled";
+  const hm=iso=>iso?new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",hour:"2-digit",minute:"2-digit",weekday:"short"}).format(new Date(iso)):"";
+  const itemRow=(x={})=>`<tr class="tt-item"><td><input type="datetime-local" data-tt="start" value="${esc(x.start||"")}" ${dis}></td><td><input type="datetime-local" data-tt="end" value="${esc(x.end||"")}" ${dis}></td>
+    <td><input data-tt="title" maxlength="80" value="${esc(x.title||"")}" placeholder="Thema" ${dis}></td><td><input data-tt="subtitle" maxlength="100" value="${esc(x.subtitle||"")}" placeholder="Untertitel / Gast" ${dis}></td>
+    <td><label class="checkline"><input type="checkbox" data-tt="hidden" ${x.hidden?"checked":""} ${dis}> aus</label><input type="hidden" data-tt="id" value="${esc(x.id||"")}"></td>
+    <td>${x.id?(x.id===d.now?'<span class="diag-badge ok">JETZT</span>':x.id===d.next?'<span class="diag-badge warn">NÄCHSTES</span>':""):""}${x.id&&d.delayMinutes&&d.effective[x.id]&&!x.hidden?`<div class="hint">→ ${esc(hm(d.effective[x.id]))}</div>`:""}</td>
+    <td>${canEdit?`${x.id?`<button type="button" class="secondary" data-tt-set="${esc(x.id)}" title="Als „Jetzt“ setzen">▶</button> `:""}<button type="button" class="secondary" data-tt-del>✕</button>`:""}</td></tr>`;
+  const cur=d.items.find(x=>x.id===d.now),nxt=d.items.find(x=>x.id===d.next);
+  const wRow=w=>{
+    const sel=(k,opts,v)=>`<select data-tw="${k}" ${dis}>${opts.map(([a,b])=>`<option value="${a}" ${v===a?"selected":""}>${esc(b)}</option>`).join("")}</select>`;
+    const cb=(k,label)=>`<label class="checkline"><input type="checkbox" data-tw-show="${k}" ${w.show?.[k]?"checked":""} ${dis}> ${label}</label>`;
+    const url=`${d.overlayBase}?w=${encodeURIComponent(w.id)}`;
+    return `<div class="card tt-widget" data-tw-id="${esc(w.id)}"><div class="title"><h3>${esc(w.name)}</h3><span class="pill">${w.kind==="board"?"Timetable":"Ecke"}</span></div>
+      <p><code>${esc(url)}</code></p>
+      <div class="form-grid fa-form">
+        <label>Name<input data-tw="name" maxlength="40" value="${esc(w.name)}" ${dis}></label>
+        <label>Art${sel("kind",[["board","Timetable (Pausenscreen)"],["corner","Ecke in den Szenen"]],w.kind)}</label>
+        ${w.kind==="corner"?`<label>Position${sel("position",[["top-left","oben links"],["top-right","oben rechts"],["bottom-left","unten links"],["bottom-right","unten rechts"]],w.position)}</label>`:`<label>Überschrift<input data-tw="title" maxlength="60" value="${esc(w.title)}" ${dis}></label><label>Höchstens Punkte<input data-tw="maxItems" type="number" min="1" max="30" value="${w.maxItems}" ${dis}></label>`}
+        <label>Beschriftung „Als Nächstes“<input data-tw="labelNext" maxlength="30" value="${esc(w.labelNext)}" ${dis}></label>
+        <label>Beschriftung „Jetzt“<input data-tw="labelNow" maxlength="30" value="${esc(w.labelNow)}" ${dis}></label>
+        ${w.kind==="corner"?cb("next","Als Nächstes")+cb("now","Jetzt läuft")+cb("time","Uhrzeit")+cb("countdown","Countdown („in 12 Min.“)")+cb("subtitle","Untertitel / Gast")
+          :cb("times","Uhrzeiten")+cb("subtitle","Untertitel / Gast")+cb("markers","Markierung JETZT / NÄCHSTES")+cb("past","Vergangene Punkte zeigen")+cb("eventTitle","Event-Titel zeigen")}
+        <label class="checkline"><input type="checkbox" data-tw="hideWhenEmpty" ${w.hideWhenEmpty?"checked":""} ${dis}> Ausblenden, wenn nichts ansteht</label>
+        <label>Text, wenn nichts ansteht<input data-tw="emptyText" maxlength="60" value="${esc(w.emptyText)}" placeholder="z. B. Gleich geht's weiter" ${dis}></label>
+        <label>Schriftgröße (%)<input data-tw-style="fontScale" type="number" min="40" max="300" value="${w.style.fontScale}" ${dis}></label>
+        <label>Kasten-Deckkraft (%)<input data-tw-style="boxOpacity" type="number" min="0" max="100" value="${w.style.boxOpacity}" ${dis}></label>
+        <label>Kastenfarbe<input data-tw-style="boxColor" type="color" value="${esc(w.style.boxColor)}" ${dis}></label>
+        <label>Textfarbe<input data-tw-style="textColor" type="color" value="${esc(w.style.textColor)}" ${dis}></label>
+        <label>Akzentfarbe<input data-tw-style="accentColor" type="color" value="${esc(w.style.accentColor)}" ${dis}></label>
+        <label>Farbe Untertitel<input data-tw-style="mutedColor" type="color" value="${esc(w.style.mutedColor)}" ${dis}></label>
+      </div>
+      ${canEdit?`<div class="row wrap"><button type="button" class="secondary" data-tw-preview="${esc(url)}">Vorschau öffnen</button><button type="button" class="danger" data-tw-remove>Anzeige entfernen</button></div>`:""}</div>`;
+  };
+  root.innerHTML=`
+    <div class="title"><div><h2>Programm</h2><p class="hint">Programmplan für Events: Timetable für den Pausenscreen und eine kleine Ecke „Als Nächstes“ in den Szenen. Was läuft, ergibt sich aus den Startzeiten (deutsche Zeit); per Knopf kannst du vor- und zurückschalten.</p></div></div>
+    <div class="card"><h3>Jetzt</h3>
+      <p><strong>Jetzt:</strong> ${cur?esc(cur.title):'<span class="hint">nichts</span>'} · <strong>Als Nächstes:</strong> ${nxt?`${esc(nxt.title)} (${esc(hm(d.effective[nxt.id]))})`:'<span class="hint">nichts</span>'}</p>
+      <p class="hint">${d.manualIndex!=null?"Manuell gesteuert – die Uhrzeit schaltet nicht weiter, bis du „Zurück zur Uhrzeit“ wählst.":"Läuft automatisch nach Uhrzeit."}${d.delayMinutes?` Verspätung: ${d.delayMinutes} Min. (gilt für alle Punkte, die beim Setzen noch nicht begonnen hatten).`:""}</p>
+      ${canEdit?`<div class="row wrap"><button id="ttPrev" class="secondary">◀ Zurück</button><button id="ttNext">Weiter ▶</button>${d.manualIndex!=null?'<button id="ttAuto" class="secondary">Zurück zur Uhrzeit</button>':""}
+        <label>Verspätung (Min.)<input id="ttDelay" type="number" min="-240" max="600" value="${d.delayMinutes}" style="max-width:110px"></label><button id="ttDelaySet" class="secondary">Übernehmen</button></div>`:""}
+    </div>
+    <div class="card"><h3>Programmpunkte</h3>
+      <div class="form-grid fa-form"><label>Event-Titel (optional)<input id="ttEvent" maxlength="80" value="${esc(d.eventTitle)}" ${dis}></label></div>
+      <table class="tt-table"><thead><tr><th>Start</th><th>Ende (optional)</th><th>Thema</th><th>Untertitel / Gast</th><th></th><th></th><th></th></tr></thead><tbody id="ttRows">${d.items.map(itemRow).join("")}</tbody></table>
+      <p class="hint">Ohne Ende läuft ein Punkt bis zum Start des nächsten. Mit Ende zeigt die Ecke dazwischen nur „Als Nächstes“. „aus“ blendet einen Punkt aus, ohne ihn zu löschen. Die Reihenfolge ergibt sich beim Speichern aus den Startzeiten.</p>
+      ${canEdit?'<div class="row wrap"><button id="ttAdd" class="secondary">Punkt hinzufügen</button><button id="ttSave">Programm speichern</button></div>':""}
+    </div>
+    <h3>Anzeigen (OBS-Browserquellen)</h3>
+    <p class="hint">Jede Anzeige hat eine eigene Adresse und eigene Einstellungen. Timetable z. B. als 1920 × 1080 über den Pausenscreen legen, die Ecke als 1920 × 1080 über die Szenen (sie sitzt in der gewählten Ecke). Hintergrund ist transparent; der Kasten hinter dem Text lässt sich bis 0 % ausblenden.</p>
+    <div id="ttWidgets">${d.widgets.map(wRow).join("")}</div>
+    ${canEdit?'<div class="row wrap"><button id="ttWAddBoard" class="secondary">Timetable hinzufügen</button><button id="ttWAddCorner" class="secondary">Ecke hinzufügen</button><button id="ttWSave">Anzeigen speichern</button></div>':""}`;
+  const act=async(action,extra={})=>{try{await faRequest("/api/timetable/action",{method:"POST",body:JSON.stringify({action,...extra})});renderTimetable();}catch(e){showToast(e.message,"error");}};
+  $("ttPrev")?.addEventListener("click",()=>act("prev"));$("ttNext")?.addEventListener("click",()=>act("next"));$("ttAuto")?.addEventListener("click",()=>act("auto"));
+  $("ttDelaySet")?.addEventListener("click",()=>act("delay",{minutes:Number($("ttDelay").value)||0}));
+  root.querySelectorAll("[data-tt-set]").forEach(b=>b.addEventListener("click",()=>act("set",{id:b.dataset.ttSet})));
+  const bindDel=()=>root.querySelectorAll("[data-tt-del]").forEach(b=>{b.onclick=()=>b.closest("tr").remove();});bindDel();
+  $("ttAdd")?.addEventListener("click",()=>{const last=[...root.querySelectorAll('#ttRows [data-tt="start"]')].map(i=>i.value).filter(Boolean).sort().pop()||"";$("ttRows").insertAdjacentHTML("beforeend",itemRow({start:last}));bindDel();});
+  $("ttSave")?.addEventListener("click",async()=>{
+    const items=[...root.querySelectorAll("#ttRows tr")].map(tr=>{const g=k=>tr.querySelector(`[data-tt="${k}"]`);return {id:g("id").value,start:g("start").value,end:g("end").value,title:g("title").value,subtitle:g("subtitle").value,hidden:g("hidden").checked};});
+    try{await faRequest("/api/timetable/program",{method:"POST",body:JSON.stringify({eventTitle:$("ttEvent").value,items})});showToast("Programm gespeichert.","success");renderTimetable();}catch(e){showToast(e.message,"error");}
+  });
+  const collectWidgets=()=>[...root.querySelectorAll(".tt-widget")].map(card=>{
+    const w={id:card.dataset.twId,show:{},style:{}};
+    card.querySelectorAll("[data-tw]").forEach(el=>{w[el.dataset.tw]=el.type==="checkbox"?el.checked:el.type==="number"?Number(el.value):el.value;});
+    card.querySelectorAll("[data-tw-show]").forEach(el=>{w.show[el.dataset.twShow]=el.checked;});
+    card.querySelectorAll("[data-tw-style]").forEach(el=>{w.style[el.dataset.twStyle]=el.type==="number"?Number(el.value):el.value;});
+    return w;});
+  const saveW=async(list,msg)=>{try{await faRequest("/api/timetable/widgets",{method:"POST",body:JSON.stringify({widgets:list})});showToast(msg,"success");renderTimetable();}catch(e){showToast(e.message,"error");}};
+  $("ttWSave")?.addEventListener("click",()=>saveW(collectWidgets(),"Anzeigen gespeichert."));
+  $("ttWAddBoard")?.addEventListener("click",()=>saveW([...collectWidgets(),{kind:"board",name:"Timetable"}],"Timetable hinzugefügt."));
+  $("ttWAddCorner")?.addEventListener("click",()=>saveW([...collectWidgets(),{kind:"corner",name:"Ecke",position:"top-left"}],"Ecke hinzugefügt."));
+  root.querySelectorAll("[data-tw-remove]").forEach(b=>b.addEventListener("click",()=>{const id=b.closest(".tt-widget").dataset.twId;saveW(collectWidgets().filter(w=>w.id!==id),"Anzeige entfernt.");}));
+  root.querySelectorAll("[data-tw-preview]").forEach(b=>b.addEventListener("click",()=>window.open(b.dataset.twPreview,"_blank","noopener")));
+  // Art gewechselt → neu zeichnen, damit die passenden Felder erscheinen (vorher speichern)
+  root.querySelectorAll('[data-tw="kind"]').forEach(s=>s.addEventListener("change",()=>saveW(collectWidgets(),"Art geändert.")));
+  stopTimetableRefresh();
+  if(activeNavTab==="timetable")ttRefreshTimer=setInterval(()=>{if(activeNavTab!=="timetable"){stopTimetableRefresh();return;}const a=document.activeElement;if(a&&root.contains(a)&&["INPUT","SELECT","TEXTAREA"].includes(a.tagName))return;renderTimetable();},30000);
 }
 // 9.32.0: Abspann (Live-Zentrale). Sammlung des laufenden Streams, Einstellungen, Vorschau.
 async function renderCredits(){
