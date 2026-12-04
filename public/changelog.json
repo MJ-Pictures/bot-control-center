@@ -1,6 +1,15 @@
 {
   "versions": [
     {
+      "version": "9.31.4",
+      "date": "2026-12-04",
+      "title": "Freigabe-Meldung nach der Wartung",
+      "changes": [
+        "Behoben: Nach einem Update konnte die Meldung „Freigabe erteilt“ ausbleiben, obwohl „Update abgeschlossen“ gemeldet wurde. Scheiterte nach dem Aufheben der Sperre der Abgleich der Kanalzeiten (z. B. während der Nachtruhe) oder das Senden in einen Kanal, war die Wartung bereits beendet und der erneute Versuch schickte nichts mehr.",
+        "Die Freigabe-Meldung wird jetzt vorgemerkt, bevor die Wartung als beendet gilt, und vor dem Kanalzeiten-Abgleich gesendet. Kanäle, in die nicht gesendet werden konnte, werden beim nächsten Versuch und nach einem Neustart erneut beliefert (höchstens dreimal). Fehler stehen unter Kanalzeiten → Wartungsmodus."
+      ]
+    },
+    {
       "version": "9.31.3",
       "date": "2026-12-04",
       "title": "Discord-Zugriffsrechte: verständliche Änderungen und Kanalübersicht",

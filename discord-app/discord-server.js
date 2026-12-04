@@ -2484,6 +2484,23 @@ async function reconcileMaintenance(){
   }catch(e){m.lastError=e.message;saveChannelTimesState();throw e;}
   finally{maintenanceRunning=false;}
 }
+// 9.31.4: vorgemerkte Freigabe-Meldung senden. Erfolgreich belieferte Kanäle fallen heraus; nach drei Versuchen wird
+// aufgegeben (Fehler in lastError), damit nach einem Neustart nicht wiederholt gepostet wird.
+async function sendPendingUnlockMessage(){
+  const m=channelTimesState.maintenance,p=m?.unlockPending;
+  if(!p||m.active)return {sent:0,left:0};
+  p.attempts=Number(p.attempts||0)+1;
+  const left=[],errors=[];let sent=0;
+  for(const id of p.channelIds||[]){
+    try{await sendChannelMessage(id,p.message||m.unlockMessage);sent++;}
+    catch(e){left.push(id);errors.push(`${channelById(id)?.name||id}: ${e.message}`);}
+  }
+  if(!left.length||p.attempts>=3){delete m.unlockPending;}else p.channelIds=left;
+  if(errors.length)m.lastError=`Freigabe-Meldung nicht gesendet (${errors.join("; ")})${left.length&&p.attempts<3?" – wird wiederholt":""}`;
+  saveChannelTimesState();
+  if(errors.length)warn("⚠️ Freigabe-Meldung:",m.lastError);
+  return {sent,left:left.length};
+}
 async function setMaintenance(body){
   if(maintenanceRunning||channelTimesRunning)throw new Error("Kanalrechte werden gerade verarbeitet. Bitte erneut versuchen.");
   const m=channelTimesState.maintenance;
@@ -2529,14 +2546,23 @@ async function setMaintenance(body){
       await restoreRoleOverwrite(channelId,roleId,snapshot);
       delete m.snapshots[key];saveChannelTimesState();
     }
+    // 9.31.4: Die Freigabe-Meldung wird vorgemerkt, bevor die Wartung als beendet gilt. Bisher ging sie verloren, wenn der
+    // anschließende Kanalzeiten-Abgleich (z. B. Nachtruhe) oder ein Senden scheiterte: Der Wiederholungsaufruf fand die
+    // Wartung bereits beendet vor und schickte nichts mehr. Jetzt: erst melden, dann Kanalzeiten; Fehler brechen nichts ab.
+    m.unlockPending={message:unlockMessage,channelIds:maintenanceTargets().map(c=>c.id),attempts:0,at:now()};
     m.active=false;m.activatedAt=null;m.lastError=null;
     m.lockMessage=lockMessage;m.unlockMessage=unlockMessage;saveChannelTimesState();
+    await sendPendingUnlockMessage();
     // Apply the current schedule after maintenance; it may need to close a channel again.
-    await verifyGuildConfiguration();
-    await reconcileChannelTimes({source:"maintenance-end",announce:false});
-    for(const ch of maintenanceTargets())await sendChannelMessage(ch.id,unlockMessage);
+    try{
+      await verifyGuildConfiguration();
+      await reconcileChannelTimes({source:"maintenance-end",announce:false});
+    }catch(e){m.lastError=`Kanalzeiten nach der Wartung: ${e.message}`;saveChannelTimesState();}
     channelTimesState.events.push({at:now(),type:"maintenance_off",source:"manual"});saveChannelTimesState();
-  }else{m.lockMessage=lockMessage;m.unlockMessage=unlockMessage;saveChannelTimesState();}
+  }else{
+    m.lockMessage=lockMessage;m.unlockMessage=unlockMessage;saveChannelTimesState();
+    if(!active&&!m.active&&m.unlockPending)await sendPendingUnlockMessage(); // Wiederholung einer noch offenen Freigabe-Meldung
+  }
   return maintenanceView();
 }
 
@@ -3762,7 +3788,8 @@ scheduleEmergencyCheck();
 setTimeout(()=>reconcileEmergencyMode({source:"startup"}).catch(err=>warn("⚠️ Notfallmodus beim Start:",err.message)),4000);
 scheduleChannelTimes();
 setTimeout(()=>{if(!moduleState.isOn("discordChannelTimes"))return; // 9.9.0
-(channelTimesState.maintenance?.active?reconcileMaintenance():reconcileChannelTimes({source:"startup",announce:false})).catch(async err=>{warn("⚠️ Kanal-Zeitsteuerung beim Start:",err.message);await channelTimeLog("channel-times.error",{error:err.message,source:"startup"});});},8000);
+(channelTimesState.maintenance?.active?reconcileMaintenance():reconcileChannelTimes({source:"startup",announce:false})).catch(async err=>{warn("⚠️ Kanal-Zeitsteuerung beim Start:",err.message);await channelTimeLog("channel-times.error",{error:err.message,source:"startup"});});
+if(channelTimesState.maintenance?.unlockPending)sendPendingUnlockMessage().catch(err=>warn("⚠️ Freigabe-Meldung beim Start:",err.message));},8000); // 9.31.4
 setTimeout(()=>sendDiscordLogEvent("system.bot_ready",{}).catch(()=>{}),10000);}
     else if(payload.t==="INTERACTION_CREATE") {if(!await wordAddInteraction(payload.d)&&!await adminInteraction(payload.d)&&!await levelInteraction(payload.d))await handleReportInteraction(payload.d);}
     else if(payload.t==="GUILD_MEMBER_ADD"&&payload.d?.guild_id===IDS.guild) await trackMemberAdd(payload.d);

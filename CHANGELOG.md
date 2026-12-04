@@ -2,6 +2,13 @@
 
 Dieses Dokument wird aus `public/changelog.json` erzeugt, dem Protokoll, das auch die Oberfläche anzeigt. Die neueste Version steht oben.
 
+## 9.31.4 – 2026-12-04
+
+**Freigabe-Meldung nach der Wartung**
+
+- Behoben: Nach einem Update konnte die Meldung „Freigabe erteilt“ ausbleiben, obwohl „Update abgeschlossen“ gemeldet wurde. Scheiterte nach dem Aufheben der Sperre der Abgleich der Kanalzeiten (z. B. während der Nachtruhe) oder das Senden in einen Kanal, war die Wartung bereits beendet und der erneute Versuch schickte nichts mehr.
+- Die Freigabe-Meldung wird jetzt vorgemerkt, bevor die Wartung als beendet gilt, und vor dem Kanalzeiten-Abgleich gesendet. Kanäle, in die nicht gesendet werden konnte, werden beim nächsten Versuch und nach einem Neustart erneut beliefert (höchstens dreimal). Fehler stehen unter Kanalzeiten → Wartungsmodus.
+
 ## 9.31.3 – 2026-12-04
 
 **Discord-Zugriffsrechte: verständliche Änderungen und Kanalübersicht**
