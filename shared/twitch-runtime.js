@@ -1557,7 +1557,10 @@ async function handleChat(ev) {
   // 9.27.0: Chat-Overlay. Erst hier, nach allen Filtern: Was gelöscht oder sanktioniert wurde, ist oben schon ausgestiegen.
   if (isModuleEnabled(settings, "chatOverlay")) {
     try { const compact = compactChatEvent(ev); if (compact) emitChatOverlay("chat", compact); } catch {}
-    // 9.27.2: Bits-Karte. Die Nachricht selbst läuft wie jede andere durch das Overlay; die Karte meldet nur Name und Anzahl.
+  }
+  // 9.27.2: Bits-Karte. Die Nachricht selbst läuft wie jede andere durch das Overlay; die Karte meldet nur Name und Anzahl.
+  // 9.32.0: auch für den Abspann (Modul „credits“).
+  if (isModuleEnabled(settings, "chatOverlay") || isModuleEnabled(settings, "credits")) {
     try {
       const bits = Number(ev?.cheer?.bits);
       if (bits > 0 && ev.message_id) await twitchEvents.emit("chat-bits", {event: {chatter_user_name: ev.chatter_user_name, chatter_user_login: ev.chatter_user_login, bits}, metadata: {message_id: `bits-${ev.message_id}`}});
@@ -1956,7 +1959,7 @@ async function handleNotification(payload) {
     try {
       const settings = readJson(FILES.settings, DEFAULT_SETTINGS);
       normalizeModuleSettings(settings);
-      if (isModuleEnabled(settings, "chatOverlay") && ["sub", "resub", "sub_gift", "community_sub_gift"].includes(ev?.notice_type) && ev.message_id) {
+      if ((isModuleEnabled(settings, "chatOverlay") || isModuleEnabled(settings, "credits")) && ["sub", "resub", "sub_gift", "community_sub_gift"].includes(ev?.notice_type) && ev.message_id) { // 9.32.0: auch Abspann
         const {notice_type, chatter_user_name, chatter_user_login, chatter_is_anonymous, sub, resub, sub_gift, community_sub_gift} = ev;
         await twitchEvents.emit("chat-notice", {event: {notice_type, chatter_user_name, chatter_user_login, chatter_is_anonymous, sub, resub, sub_gift, community_sub_gift}, metadata: {message_id: `n-${ev.message_id}`}});
       }
@@ -2012,6 +2015,8 @@ async function handleNotification(payload) {
     const live=await currentLiveAnnouncementPayload(ev);
     enqueueDiscordAnnouncement("live",live.streamId||live.startedAt,live);
     audit("eventsub-system","event.stream.online.received",{section:"events",streamId:live.streamId,title:live.title});
+    // 9.32.0: Streamstart an die Weboberfläche (Abspann beginnt eine neue Sammlung)
+    try { await twitchEvents.emit("stream-online",{event:{id:ev?.id||null,started_at:ev?.started_at||null},metadata:payload.metadata||{}}); } catch (e) { console.warn("⚠️ Streamstart konnte nicht gemeldet werden:", e?.message || e); }
     setTimeout(flushDiscordBridge,250);
     return;
   }

@@ -473,7 +473,7 @@ const NAV_GROUPS={
   dashboard:{label:"Übersicht",icon:"⌂",items:[{tab:"dashboard",label:"Dashboard",capability:"twitch.dashboard.view"}]},
   automation:{label:"Automatisierung",icon:"⚙",items:[{tab:"commands",label:"Commands",capability:"twitch.commands.view"},{tab:"timers",label:"Timer-Nachrichten",capability:"twitch.timers.view"},{tab:"autoreplies",label:"Auto-Replies",capability:"twitch.autoreplies.view"}]},
   community:{label:"Community",icon:"♟",items:[{tab:"events",label:"Community",capability:"twitch.community.view"},{tab:"watchtime",label:"Watchtime",capability:"twitch.watchtime.view"},{tab:"followage",label:"Followage",capability:"twitch.followage.view"},{tab:"chatters",label:"Top-Chatters",capability:"twitch.followage.view"},{tab:"team",label:"Team",capability:"twitch.team.view"},{tab:"lurk",label:"Lurk-Rückkehr",capability:"twitch.community.view",module:"lurkReturn"}]},
-  live:{label:"Live-Zentrale",icon:"●",items:[{tab:"eventprofiles",label:"Event-Profile",capability:"twitch.eventprofiles.view",module:"eventProfiles"},{tab:"stubenkontrolle",label:"Stubenkontrolle",capability:"twitch.stubenkontrolle.view",module:"stubenkontrolle"},{tab:"followathon",label:"Followathon",capability:"twitch.followathon.view",module:"followathon"},{tab:"subathon",label:"Subathon",capability:"twitch.subathon.view",module:"subathon"},{tab:"bingo",label:"Stream-Bingo",capability:"twitch.bingo.view",module:"bingo"},{tab:"followerAlert",label:"Follower-Alert",capability:"twitch.followathon.view",module:"followerAlert"},{tab:"chatOverlay",label:"Chat-Overlay",capability:"twitch.followathon.view",module:"chatOverlay"},{tab:"clips",label:"Clips",capability:"twitch.clips.view",module:"clips"},{tab:"giveaway",label:"Gewinnspiel",capability:"twitch.giveaway.view",module:"giveaway"}]},
+  live:{label:"Live-Zentrale",icon:"●",items:[{tab:"eventprofiles",label:"Event-Profile",capability:"twitch.eventprofiles.view",module:"eventProfiles"},{tab:"stubenkontrolle",label:"Stubenkontrolle",capability:"twitch.stubenkontrolle.view",module:"stubenkontrolle"},{tab:"followathon",label:"Followathon",capability:"twitch.followathon.view",module:"followathon"},{tab:"subathon",label:"Subathon",capability:"twitch.subathon.view",module:"subathon"},{tab:"bingo",label:"Stream-Bingo",capability:"twitch.bingo.view",module:"bingo"},{tab:"credits",label:"Abspann",capability:"twitch.followathon.view",module:"credits"},{tab:"followerAlert",label:"Follower-Alert",capability:"twitch.followathon.view",module:"followerAlert"},{tab:"chatOverlay",label:"Chat-Overlay",capability:"twitch.followathon.view",module:"chatOverlay"},{tab:"clips",label:"Clips",capability:"twitch.clips.view",module:"clips"},{tab:"giveaway",label:"Gewinnspiel",capability:"twitch.giveaway.view",module:"giveaway"}]},
   moderation:{label:"Moderation",icon:"◆",items:[{tab:"moderation",label:"Chat-Filter",capability:"twitch.moderation.view",module:"twitchChatFilter"},{tab:"wordFilter",label:"Wortfilter",anyCapabilities:["twitch.moderation.view","twitch.blocked.view","discord.moderation.view"],module:"wordFilter"},{tab:"blocked",label:"Legacy-Wortliste",capability:"twitch.blocked.view",module:"wordFilter"}]},
   giveaway:{label:"Gewinnspiel",icon:"★",items:[{tab:"giveaway",label:"Gewinnspiel",capability:"twitch.giveaway.view",module:"giveaway"}]},
   analytics:{label:"Auswertung",icon:"▥",items:[{tab:"statistics",label:"Statistiken",capability:"twitch.statistics.view"},{tab:"activity",label:"Activity Board",capability:"twitch.activity.view"}]},
@@ -681,6 +681,7 @@ async function openNavTab(tab,{persist=true}={}){
   if(tab==="followathon")renderFollowathon();
   if(tab==="subathon")renderSubathon();
   if(tab==="bingo")renderBingo(); // 9.31.0
+  if(tab==="credits")renderCredits(); // 9.32.0
   if(tab==="followerAlert")renderFollowerAlert();
   if(tab==="chatOverlay")renderChatOverlay();
   if(tab==="users")renderUsers();
@@ -4022,7 +4023,8 @@ function backupSectionLabel(key){
     discordLogs:"Discord · Logs & Benachrichtigungen",
     discordSocial:"Discord · Social Media",
     discordCounting:"Discord · Zählspiel",
-    bingo:"Stream-Bingo"
+    bingo:"Stream-Bingo",
+    credits:"Abspann"
   })[key] || key;
 }
 
@@ -4056,6 +4058,7 @@ function renderBackupRestore(){
           <label><input type="checkbox" class="backup-export-section" value="eventProfiles" checked> <span><strong>Event-Profile</strong><small>Gespeicherte Profile und aktives Profil</small></span></label>
           <label><input type="checkbox" class="backup-export-section" value="stubenkontrolle" checked> <span><strong>${esc(gameName())} / ${esc(pointsName())}</strong><small>Konten, Runden, Buchungen und Spieleinstellungen – ohne Overlay-Schlüssel</small></span></label>
           <label><input type="checkbox" class="backup-export-section" value="bingo" checked> <span><strong>Stream-Bingo</strong><small>Board, Vorlagen und Einstellungen – ohne Protokoll</small></span></label>
+          <label><input type="checkbox" class="backup-export-section" value="credits" checked> <span><strong>Abspann</strong><small>Einstellungen (die Namen des laufenden Streams werden nicht gesichert)</small></span></label>
           <label><input type="checkbox" class="backup-export-section" value="images" checked> <span><strong>Bilder</strong><small>Hochgeladenes Logo, Banner, Emblem und Figur (bis 20 MB)</small></span></label>
           <label><input type="checkbox" class="backup-export-section" value="publicPages" checked> <span><strong>Öffentliche Webseiten</strong><small>Entwürfe, veröffentlichte Snapshots, Stammdaten und Verifizierungsdatei</small></span></label>
         </div>
@@ -6905,6 +6908,63 @@ async function faRequest(url,options={}){
 async function faAction(action,extra={}){
   try{await faRequest("/api/followathon/action",{method:"POST",body:JSON.stringify({action,...extra})});await renderFollowathon(true);}
   catch(e){showToast(e.message,"error");}
+}
+// 9.32.0: Abspann (Live-Zentrale). Sammlung des laufenden Streams, Einstellungen, Vorschau.
+async function renderCredits(){
+  const root=$("credits");if(!root||!hasCapability("twitch.followathon.view"))return;
+  let d;try{d=await faRequest("/api/credits");}catch(e){root.innerHTML=`<div class="card error">Abspann konnte nicht geladen werden: ${esc(e.message)}</div>`;return;}
+  const c=d.config,canEdit=hasCapability("twitch.followathon.edit"),dis=canEdit?"":"disabled";
+  const names={subs:"Neue Abos & Verlängerungen",gifters:"Abo-Verschenker",followers:"Neue Follower",raids:"Raids",bits:"Bits"};
+  const extra={subs:e=>e.months>1?` · ${e.months} Monate`:e.gift?" · Geschenk":"",gifters:e=>` · ${e.gifts}×`,followers:()=>"",raids:e=>e.viewers?` · ${e.viewers} Zuschauer`:"",bits:e=>` · ${e.bits} Bits`};
+  const list=k=>(d.entries[k]||[]).map((e,i)=>`<span class="pill credits-pill">${esc(e.name)}${esc(extra[k](e))}${canEdit?` <button type="button" class="link-btn" data-cr-remove="${k}:${i}" title="Entfernen">✕</button>`:""}</span>`).join(" ")||'<span class="hint">noch niemand</span>';
+  const srcLabel={"stream-online":"Streamstart","manual":"von Hand","auto":"automatisch nach Pause","install":"erste Einrichtung"};
+  const fmt=t=>t?new Date(t).toLocaleString("de-DE"):"–";
+  root.innerHTML=`
+    <div class="title"><div><h2>Abspann</h2><p class="hint">Rollender Text ohne Hintergrund für dein Outro: Dank an neue Abos, Verschenker, Follower, Raids und Bits des laufenden Streams. Die Browserquelle legst du über dein Outro-Design.</p></div></div>
+    <div class="card"><h3>Aktuelle Sammlung</h3>
+      <p class="hint">Begonnen ${esc(fmt(d.session.startedAt))} (${esc(srcLabel[d.session.source]||d.session.source)}). Eine neue Sammlung beginnt automatisch beim Streamstart${c.autoResetHours?` oder wenn ${c.autoResetHours} Stunden lang nichts dazukam`:""}.</p>
+      ${Object.keys(names).map(k=>`<div class="credits-list"><strong>${names[k]} (${d.counts[k]||0})</strong><div>${list(k)}</div></div>`).join("")}
+      ${canEdit?`<div class="row wrap"><select id="crAddSec">${Object.entries(names).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join("")}</select><input id="crAddName" placeholder="Name" maxlength="40"><input id="crAddAmount" type="number" min="0" placeholder="Anzahl (optional)" style="max-width:160px"><button id="crAdd" class="secondary">Von Hand hinzufügen</button><button id="crReset" class="danger">Neue Sammlung starten</button></div>`:""}
+    </div>
+    <div class="card"><h3>OBS-Browserquelle</h3><p><code>${esc(d.overlayUrl)}</code></p>
+      <p class="hint">Als Browserquelle in die Outro-Szene legen (z. B. 600 × 1080 für ein Hochkant-Feld). Der Abspann startet jedes Mal neu, wenn die Szene sichtbar wird, und lädt dabei die aktuellen Namen. Vorschau mit Beispielnamen: <code>${esc(d.overlayUrl)}?test=1</code> · Endlosschleife erzwingen: <code>?loop=1</code>.</p>
+      <div class="row wrap"><button id="crPreview" type="button" class="secondary">Vorschau öffnen</button></div></div>
+    <div class="card"><h3>Einstellungen</h3>
+      <div class="form-grid fa-form">
+        <label>Überschrift<input id="crTitle" maxlength="80" value="${esc(c.title)}" ${dis}></label>
+        <label>Zeile darunter<input id="crSubtitle" maxlength="80" value="${esc(c.subtitle)}" ${dis}></label>
+        <label>Dank-Zeile über den Listen<input id="crSupport" maxlength="80" value="${esc(c.supportTitle)}" ${dis}></label>
+        <label>Schlusszeile<input id="crFooter" maxlength="120" value="${esc(c.footer)}" ${dis}></label>
+        <label>Text, wenn niemand dabei ist<input id="crEmpty" maxlength="80" value="${esc(c.emptyText)}" placeholder="z. B. Bis zum nächsten Mal!" ${dis}></label>
+        ${Object.keys(names).map(k=>`<label class="checkline"><input type="checkbox" data-cr-sec="${k}" ${c.sections[k]?"checked":""} ${dis}> ${esc(names[k])} zeigen</label><label>Überschrift „${esc(names[k])}“<input data-cr-label="${k}" maxlength="40" value="${esc(c.labels[k])}" ${dis}></label>`).join("")}
+        <label class="checkline"><input id="crCounts" type="checkbox" ${c.showCounts?"checked":""} ${dis}> Anzahlen zeigen (Monate, Geschenke, Bits, Raid-Zuschauer)</label>
+        <label class="checkline"><input id="crHideEmpty" type="checkbox" ${c.hideEmptySections?"checked":""} ${dis}> Leere Abschnitte ausblenden</label>
+        <label>Geschwindigkeit (Pixel pro Sekunde)<input id="crSpeed" type="number" min="10" max="400" value="${c.speed}" ${dis}></label>
+        <label>Spalten<select id="crCols" ${dis}>${[1,2,3].map(n=>`<option value="${n}" ${c.columns===n?"selected":""}>${n}</option>`).join("")}</select></label>
+        <label>Schriftgröße (%)<input id="crFont" type="number" min="50" max="250" value="${c.fontScale}" ${dis}></label>
+        <label>Ende<select id="crEnd" ${dis}><option value="stop" ${c.endBehavior==="stop"?"selected":""}>Stehen bleiben (Schluss sichtbar)</option><option value="out" ${c.endBehavior==="out"?"selected":""}>Ganz durchrollen</option><option value="loop" ${c.endBehavior==="loop"?"selected":""}>Endlosschleife</option></select></label>
+        <label>Start nach (Sek.)<input id="crDelay" type="number" min="0" max="60" value="${c.startDelaySeconds}" ${dis}></label>
+        <label>Neue Sammlung nach Pause (Std., 0 = nie)<input id="crAuto" type="number" min="0" max="72" value="${c.autoResetHours}" ${dis}></label>
+        <label>Textfarbe<input id="crText" type="color" value="${esc(c.textColor)}" ${dis}></label>
+        <label>Akzentfarbe (Überschriften, Linien)<input id="crAccent" type="color" value="${esc(c.accentColor)}" ${dis}></label>
+        <label>Farbe der Namen<input id="crName" type="color" value="${esc(c.nameColor)}" ${dis}></label>
+        <label>Nicht aufführen (Twitch-Namen, mit Komma getrennt)<input id="crExclude" value="${esc((c.excludeLogins||[]).join(", "))}" placeholder="z. B. eigene Bots" ${dis}></label>
+      </div>
+      <p class="hint">Abos, Verlängerungen, Geschenk-Abos und Bits kommen aus den Chat-Benachrichtigungen, Follows und Raids aus den Twitch-Ereignissen. Geschenk-Empfänger stehen bei den Abos, die Schenkenden bei „Abo-Verschenker“. Anonyme Geschenke erscheinen als „Anonym“.</p>
+      ${canEdit?'<div class="row wrap"><button id="crSave">Einstellungen speichern</button></div>':""}
+    </div>`;
+  const post=async(url,body,ok)=>{try{await faRequest(url,{method:"POST",body:JSON.stringify(body)});if(ok)showToast(ok,"success");renderCredits();}catch(e){showToast(e.message,"error");}};
+  root.querySelectorAll("[data-cr-remove]").forEach(el=>el.addEventListener("click",()=>{const [section,index]=el.dataset.crRemove.split(":");post("/api/credits/action",{action:"remove",section,index:Number(index)});}));
+  $("crPreview")?.addEventListener("click",()=>window.open("/credits/overlay?test=1","_blank","noopener"));
+  $("crAdd")?.addEventListener("click",()=>post("/api/credits/action",{action:"add",section:$("crAddSec").value,name:$("crAddName").value,amount:Number($("crAddAmount").value)||undefined},"Hinzugefügt."));
+  $("crReset")?.addEventListener("click",async()=>{if(await askConfirm({title:"Neue Sammlung starten",text:"Alle Namen der aktuellen Sammlung werden entfernt.",confirmLabel:"NEU STARTEN",cancelLabel:"ABBRECHEN",danger:true}))post("/api/credits/action",{action:"reset"},"Neue Sammlung gestartet.");});
+  $("crSave")?.addEventListener("click",()=>{
+    const sections={},labels={};root.querySelectorAll("[data-cr-sec]").forEach(el=>sections[el.dataset.crSec]=el.checked);root.querySelectorAll("[data-cr-label]").forEach(el=>labels[el.dataset.crLabel]=el.value);
+    post("/api/credits/config",{title:$("crTitle").value,subtitle:$("crSubtitle").value,supportTitle:$("crSupport").value,footer:$("crFooter").value,emptyText:$("crEmpty").value,sections,labels,
+      showCounts:$("crCounts").checked,hideEmptySections:$("crHideEmpty").checked,speed:Number($("crSpeed").value),columns:Number($("crCols").value),fontScale:Number($("crFont").value),
+      endBehavior:$("crEnd").value,startDelaySeconds:Number($("crDelay").value),autoResetHours:Number($("crAuto").value),textColor:$("crText").value,accentColor:$("crAccent").value,nameColor:$("crName").value,
+      excludeLogins:$("crExclude").value},"Einstellungen gespeichert.");
+  });
 }
 // 9.31.0: Stream-Bingo (Live-Zentrale). Board bearbeiten, starten, Felder markieren, Vorlagen, Overlay-Einstellungen.
 let bingoRefreshTimer=null;

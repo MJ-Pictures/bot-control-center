@@ -7,6 +7,7 @@ const { createStubenkontrolle, CHAT_COMMANDS: STUBENKONTROLLE_CHAT_COMMANDS } = 
 const { createFollowathon } = require("./followathon");
 const { createSubathon } = require("./subathon");
 const { createBingo } = require("./bingo"); // 9.31.0
+const { createCredits } = require("./credits"); // 9.32.0
 const { createFollowerAlert } = require("./follower-alert");
 const { createChatOverlay, createBadgeCache } = require("./chat-overlay");
 const accessProfiles = require("./access-profiles");
@@ -1084,6 +1085,7 @@ const PUBLIC_API_ROUTES=new Set([
   "/api/subathon/public/stream",
   "/api/bingo/public/state",
   "/api/bingo/public/stream",
+  "/api/credits/public/state",
   "/api/followathon/public/stream",
   "/api/follower-alert/public/stream",
   "/api/follower-alert/public/state",
@@ -1362,6 +1364,7 @@ function apiCapabilityFor(pathname,method){
   if(p==="/api/status"||p==="/api/dashboard-summary")return"twitch.dashboard.view";
   if(p.startsWith("/api/followathon"))return p.includes("/public/")?null:"twitch.followathon.view";
   if(p.startsWith("/api/subathon"))return p.includes("/public/")?null:"twitch.subathon.view";
+  if(p.startsWith("/api/credits"))return p.includes("/public/")?null:(write?"twitch.followathon.edit":"twitch.followathon.view"); // 9.32.0 wie die übrigen Overlays
   if(p.startsWith("/api/bingo"))return p.includes("/public/")?null:(write?"twitch.bingo.edit":"twitch.bingo.view"); // 9.31.0
   if(p==="/api/follower-alert")return write?"twitch.followathon.edit":"twitch.followathon.view";
   if(p==="/api/follower-alert/test")return"twitch.followathon.edit";
@@ -1803,6 +1806,10 @@ const BACKUP_SECTIONS = {
     label:"Stream-Bingo",
     read:()=>bingo.exportBackup()
   },
+  credits: { // 9.32.0
+    label:"Abspann",
+    read:()=>credits.exportBackup()
+  },
   images: {
     label:"Bilder (Logo, Banner, Figur, Emblem)",
     read:()=>imageBackupRead()
@@ -1943,6 +1950,8 @@ function backupSummary(payload) {
         detail=`${Object.keys(data.stubenkontrolle?.accounts||{}).length} Konten, ${Array.isArray(data.stubenkontrolle?.rounds)?data.stubenkontrolle.rounds.length:0} Runden, ${Array.isArray(data.stubenkontrolle?.transactions)?data.stubenkontrolle.transactions.length:0} Buchungen`;
       }else if(key==="followathon"){
         detail=`${Array.isArray(data.followathon?.events)?data.followathon.events.length:0} Followathon-Events`;
+      }else if(key==="credits"){
+        detail="Einstellungen des Abspanns";
       }else if(key==="bingo"){
         detail=`${data.bingo?.board?.size||"?"}×${data.bingo?.board?.size||"?"}-Board, ${Array.isArray(data.bingo?.templates)?data.bingo.templates.length:0} Vorlagen`;
       }else if(key==="images"){
@@ -2016,6 +2025,8 @@ async function restoreBackup(payload, include, actor, out={}) {
       if(!data.stubenkontrolle||typeof data.stubenkontrolle!=="object"||Array.isArray(data.stubenkontrolle))throw new Error("Stubenkontrolle-Daten im Backup sind ungültig.");
     }else if(key==="followathon"){
       if(!data.followathon||typeof data.followathon!=="object"||!Array.isArray(data.followathon.events))throw new Error("Followathon-Daten im Backup sind ungültig.");
+    }else if(key==="credits"){
+      credits.validateBackup(data.credits);
     }else if(key==="bingo"){
       bingo.validateBackup(data.bingo);
     }else if(key==="publicPages"){
@@ -2103,6 +2114,8 @@ async function restoreBackup(payload, include, actor, out={}) {
       if(!fa || typeof fa!=="object" || !Array.isArray(fa.events)) throw new Error("Followathon-Daten im Backup sind ungültig.");
       if(pgStore.enabled&&typeof pgStore.putFollowathonState==="function")pgStore.putFollowathonState(fa,null,{replace:true});
       else writeJson(FILES.followathon,fa);
+    }else if(key==="credits"){
+      await credits.restoreBackup(data.credits);
     }else if(key==="bingo"){
       await bingo.restoreBackup(data.bingo);
     }else if(key==="images"){
@@ -2666,6 +2679,13 @@ const bingo = createBingo({
   pointsName: ()=>installationProfile().game.pointsName
 });
 twitchEvents.registerDynamicChatCommands(()=>bingo.chatCommands(),"Stream-Bingo",(ev,msg)=>moduleOn("bingo")?bingo.handleChat(ev,msg):false);
+// 9.32.0: Abspann. Sammelt Abos (Chat-Benachrichtigung), Bits, Follows und Raids des laufenden Streams; Streamstart beginnt neu.
+const credits = createCredits({ file: path.join(DATA_DIR,"credits.json"), storage: pgStore, storageKey: "credits", audit, publicBaseUrl: ()=>publicBaseUrl() });
+twitchEvents.on("follow","Abspann",({event,metadata})=>{if(!moduleOn("credits"))return;return credits.handle("follow",event,metadata);});
+twitchEvents.on("raid","Abspann",({event,metadata})=>{if(!moduleOn("credits"))return;return credits.handle("raid",event,metadata);});
+twitchEvents.on("chat-notice","Abspann",({event,metadata})=>{if(!moduleOn("credits"))return;return credits.handle("notice",event,metadata);});
+twitchEvents.on("chat-bits","Abspann",({event,metadata})=>{if(!moduleOn("credits"))return;return credits.handle("bits",event,metadata);});
+twitchEvents.on("stream-online","Abspann",({event,metadata})=>{if(!moduleOn("credits"))return;return credits.handle("online",event,metadata);});
 const subathonActive=()=>{try{const st=subathon.getPublicState();return st?.exists&&(st.status==="running"||st.status==="paused");}catch{return false;}};
 twitchEvents.on("subathon-subscribe","Subathon-Abo konnte nicht verarbeitet werden",({event,metadata})=>{if(!moduleOn("subathon"))return;return subathon.handleSubscribe(event,metadata);});
 twitchEvents.on("subathon-gift","Subathon-Geschenkabo konnte nicht verarbeitet werden",({event,metadata})=>{if(!moduleOn("subathon"))return;return subathon.handleGift(event,metadata);});
@@ -3679,7 +3699,7 @@ const server = http.createServer(async (req, res) => {
         discordInvite:"discord.channels.view",discordLevelPlayers:"discord.moderation.view",discordUserHistory:"discord.moderation.view",
         discordEmergency:"@admin",discordLogsAdmin:"@admin",updates:"@owner",
         socialOverview:"@owner",socialInstagram:"@owner",socialTikTok:"@owner",socialPublications:"@owner",socialSettings:"@owner",
-        followathon:"twitch.followathon.view",subathon:"twitch.subathon.view",bingo:"twitch.bingo.view",clips:"twitch.clips.view",giveaway:"twitch.giveaway.view",
+        followathon:"twitch.followathon.view",subathon:"twitch.subathon.view",bingo:"twitch.bingo.view",credits:"twitch.followathon.view",clips:"twitch.clips.view",giveaway:"twitch.giveaway.view",
         moderation:"twitch.moderation.view",blocked:"twitch.blocked.view",discordOverview:"discord.dashboard.view",
         discordChannels:"discord.channels.view",discordRoles:"discord.roles.view",discordMembers:"discord.members.view",
         discordChannelTimes:"discord.channel-times.view",discordWelcome:"discord.onboarding.view",
@@ -5479,6 +5499,22 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === "/api/chat-overlay/test" && req.method === "POST") {
       const me=requireCapability(req,res,"twitch.followathon.edit");if(!me)return;
       return json(res,200,{ok:true,sent:chatOverlay.test()});
+    }
+
+    // 9.32.0: Abspann
+    if (u.pathname === "/api/credits/public/state" && req.method === "GET") return json(res,200,credits.getPublicState({test:u.searchParams.get("test")==="1"}));
+    if (u.pathname === "/credits/overlay" && req.method === "GET") return send(res,200,fs.readFileSync(path.join(PUBLIC_DIR,"credits-overlay.html")),"text/html; charset=utf-8");
+    if (u.pathname === "/api/credits" || u.pathname.startsWith("/api/credits/")) {
+      const write=req.method!=="GET";
+      const me=requireCapability(req,res,write?"twitch.followathon.edit":"twitch.followathon.view"); if(!me)return;
+      const actor=me.login||me.name||"moderator";
+      try{
+        if(u.pathname==="/api/credits"&&req.method==="GET")return json(res,200,credits.getAdminState());
+        const body=write?await readBody(req):{};
+        if(u.pathname==="/api/credits/config"&&req.method==="POST")return json(res,200,await credits.updateConfig(body,actor));
+        if(u.pathname==="/api/credits/action"&&req.method==="POST")return json(res,200,await credits.action(String(body?.action||""),body,actor));
+        return json(res,404,{error:"Unbekannte Abspann-Schnittstelle."});
+      }catch(e){return json(res,400,{error:e.message});}
     }
 
     // 9.31.0: Stream-Bingo

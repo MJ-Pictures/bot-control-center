@@ -103,6 +103,21 @@ const MODULES = Object.freeze([
     offNote: "Events, Verlauf und Gutschriften bleiben gespeichert. Solange das Modul aus ist, werden keine Abos, Bits oder Follows gutgeschrieben und die OBS-Quelle zeigt eine leere Seite. Ausschalten ist nicht möglich, solange ein Subathon läuft oder pausiert ist.",
     runsIn: "Weboberfläche (Ereignisse kommen über den Twitch-Bot)"
   }),
+  // 9.32.0
+  Object.freeze({
+    id: "credits",
+    label: "Abspann",
+    description: "Rollender Abspann ohne Hintergrund für das Outro (OBS-Browserquelle): neue Abos, Abo-Verschenker, Follower, Raids und Bits des laufenden Streams (Live-Zentrale → Abspann).",
+    platform: "twitch",
+    defaultEnabled: false,
+    requires: Object.freeze([]),
+    tabs: Object.freeze(["credits"]),
+    apiPrefixes: Object.freeze(["/api/credits"]),
+    overlayPages: Object.freeze(["/credits/overlay"]),
+    publicStates: Object.freeze(["/api/credits/public/state"]),
+    offNote: "Einstellungen und die aktuelle Sammlung bleiben gespeichert. Solange das Modul aus ist, wird nichts gesammelt und die OBS-Quelle zeigt eine leere Seite.",
+    runsIn: "Weboberfläche (Ereignisse kommen über den Twitch-Bot)"
+  }),
   // 9.31.0
   Object.freeze({
     id: "bingo",

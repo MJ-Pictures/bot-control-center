@@ -2,6 +2,17 @@
 
 Dieses Dokument wird aus `public/changelog.json` erzeugt, dem Protokoll, das auch die Oberfläche anzeigt. Die neueste Version steht oben.
 
+## 9.32.0 – 2026-12-04
+
+**Abspann für das Outro**
+
+- Neu: Modul „Abspann“ (Live-Zentrale → Abspann, Schalter unter Administration → Integrationen → Module, standardmäßig aus). Rollender Dank ohne Hintergrund als OBS-Browserquelle /credits/overlay, zum Überlagern des eigenen Outro-Designs.
+- Gesammelt werden im laufenden Stream: neue Abos und Verlängerungen (mit Monaten, auch Geschenk-Empfänger), Abo-Verschenker (Anzahl, anonym als „Anonym“), neue Follower, Raids (mit Zuschauerzahl) und Bits. Jede Person steht einmal pro Abschnitt, Mengen werden zusammengezählt.
+- Eine neue Sammlung beginnt automatisch beim Streamstart, nach einer einstellbaren Pause (Standard 16 Stunden) oder per Knopf. Namen lassen sich von Hand ergänzen oder entfernen; eigene Bots können ausgeschlossen werden.
+- Der Abspann startet jedes Mal neu, wenn die Szene in OBS sichtbar wird, und lädt dabei die aktuellen Namen. Einstellbar: Texte (Überschrift, Zeile darunter, Dank-Zeile, Schlusszeile wie „!socials“), Abschnitte und ihre Überschriften, Anzahlen, Geschwindigkeit, Spalten, Schriftgröße, Farben, Startverzögerung und Ende (stehen bleiben, durchrollen, Endlosschleife). Vorschau mit Beispielnamen über ?test=1.
+- Abos und Bits werden jetzt auch dann vom Twitch-Bot gemeldet, wenn nur der Abspann (nicht das Chat-Overlay) eingeschaltet ist; der Streamstart wird an die Weboberfläche weitergegeben.
+- Die Einstellungen sind Teil des Backups (Abschnitt „Abspann“).
+
 ## 9.31.4 – 2026-12-04
 
 **Freigabe-Meldung nach der Wartung**

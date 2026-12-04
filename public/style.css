@@ -2502,3 +2502,8 @@ a.btn{display:inline-flex;align-items:center;justify-content:center}
 .access-channels .diag-badge{display:inline-block;margin:0 4px 4px 0}
 .access-ow{margin:6px 0;font-size:12px;line-height:1.5}
 .access-channels .muted{opacity:.4}
+
+/* 9.32.0: Abspann */
+.credits-list{margin:10px 0}
+.credits-list>div{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px}
+.credits-pill .link-btn{background:none;border:0;padding:0 0 0 4px;cursor:pointer;color:inherit;opacity:.7}

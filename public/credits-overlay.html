@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Abspann</title>
+<style>
+@font-face{font-family:"Overlay Heading";src:local("Akzidenz Grotesk Bold"),local("Akzidenz-Grotesk BQ Bold"),local("Akzidenz-Grotesk Pro Bold"),local("AkzidenzGroteskBQ-Bold");font-style:normal;font-weight:700;font-display:swap}
+:root{--text:#fff;--accent:#e8c98a;--name:#d8d8e0;--fs:1;--cols:2}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;font-family:"Overlay Heading","Arial Black","Arial Bold",Arial,Helvetica,sans-serif;font-weight:700}*{box-sizing:border-box}
+#roll{position:absolute;left:0;right:0;top:0;padding:0 6%;text-align:center;will-change:transform;visibility:hidden}
+.title{color:var(--text);font-size:calc(46px*var(--fs));letter-spacing:.03em;line-height:1.15}
+.subtitle{color:var(--text);font-size:calc(36px*var(--fs));margin-top:calc(18px*var(--fs))}
+.rule{height:calc(5px*var(--fs));background:var(--accent);width:60%;margin:calc(34px*var(--fs)) auto;border-radius:3px}
+.support{color:var(--accent);font-size:calc(34px*var(--fs));margin:calc(40px*var(--fs)) 0 calc(14px*var(--fs))}
+.sec{margin-top:calc(54px*var(--fs))}
+.sec h2{color:var(--accent);font-size:calc(34px*var(--fs));margin:0 0 calc(26px*var(--fs));letter-spacing:.04em}
+.names{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));column-gap:4%;row-gap:calc(22px*var(--fs));color:var(--name);font-size:calc(28px*var(--fs));font-weight:600;letter-spacing:.02em}
+.names div{overflow-wrap:anywhere}
+.names.one{grid-template-columns:1fr}
+.names.two>div:last-child:nth-child(odd){grid-column:1 / -1}
+.empty{color:var(--name);font-size:calc(26px*var(--fs));margin-top:calc(40px*var(--fs))}
+.footer{color:var(--text);font-size:calc(34px*var(--fs))}
+.title,.subtitle,.support,.sec h2,.names,.footer,.empty{text-shadow:0 2px 6px rgba(0,0,0,.55)}
+</style></head><body><div id="roll"></div>
+<script src="/credits-overlay.js"></script></body></html>

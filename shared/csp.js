@@ -4,7 +4,7 @@
 //  - "overlay": öffentliche OBS-Browserquellen (Followathon, Follower-Alert) – ohne Inline-Skripte, nur eigene Verbindungen.
 //  - "app": Hauptoberfläche und serverseitige Anmeldeseiten – seit 8.6.9 erzwungen ohne Inline-Skripte und ohne Inline-Handler.
 //    Verstöße werden weiterhin an /csp-report gemeldet (und blockiert). Inline-Styles bleiben vorerst erlaubt.
-const OVERLAY_PATHS=new Set(["/follower-alert/overlay","/followathon/overlay","/subathon/overlay","/bingo/overlay"]);
+const OVERLAY_PATHS=new Set(["/follower-alert/overlay","/followathon/overlay","/subathon/overlay","/bingo/overlay","/credits/overlay"]);
 // 8.9.0: Stubenkontrolle-Overlay als gehostete Browserquelle (OBS, Mac, Moblin). Braucht zusätzlich Videos und den WebSocket.
 const STUBE_OVERLAY_PATH="/stubenkontrolle/overlay";
 // 9.27.0: Chat-Overlay zeigt Emotes und Abzeichen; Bilder nur vom Twitch-Bildserver, sonst wie die anderen Overlays.
