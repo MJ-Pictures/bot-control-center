@@ -14,7 +14,7 @@ function run(maintenance, failing = new Set()) {
   const ctx = {
     channelTimesState: { maintenance }, sent,
     sendChannelMessage: async (id, text) => { if (failing.has(id)) throw new Error("Missing Access"); sent.push([id, text]); },
-    channelById: id => ({ id, name: "kanal-" + id }), saveChannelTimesState: () => {}, warn: () => {}
+    channelById: id => ({ id, name: "kanal-" + id }), saveChannelTimesState: () => {}, warn: () => {}, recordMaintenanceEvent: () => {}
   };
   vm.createContext(ctx); vm.runInContext(fnSrc + "\nthis.f=sendPendingUnlockMessage;", ctx);
   return { ctx, sent };
@@ -52,7 +52,7 @@ test("Wartungsende: erst vormerken, dann melden, Kanalzeiten-Fehler brechen nich
   const iSend = end.indexOf("await sendPendingUnlockMessage();");
   const iReconcile = end.indexOf('await reconcileChannelTimes({source:"maintenance-end",announce:false});');
   assert.ok(iPending > 0 && iPending < iInactive && iInactive < iSend && iSend < iReconcile, "Reihenfolge");
-  assert.match(end, /\}catch\(e\)\{m\.lastError=`Kanalzeiten nach der Wartung: \$\{e\.message\}`;saveChannelTimesState\(\);\}/);
+  assert.match(end, /\}catch\(e\)\{m\.lastError=`Kanalzeiten nach der Wartung: \$\{e\.message\}`;saveChannelTimesState\(\);(recordMaintenanceEvent\("maintenance_error",m\.lastError\);)?\}/); // 9.33.1: zusätzlich im Protokoll
   assert.match(end, /if\(!active&&!m\.active&&m\.unlockPending\)await sendPendingUnlockMessage\(\);/);
   assert.doesNotMatch(end, /for\(const ch of maintenanceTargets\(\)\)await sendChannelMessage\(ch\.id,unlockMessage\)/);
   assert.match(src, /if\(channelTimesState\.maintenance\?\.unlockPending\)sendPendingUnlockMessage\(\)/);

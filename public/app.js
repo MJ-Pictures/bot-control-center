@@ -4761,7 +4761,7 @@ function channelTimeStatusLabel(p){
   return {text:"Offen",cls:"ok"};
 }
 function channelTimeEventLabel(type){
-  return ({warning:"Vorwarnung gesendet",closed:"geschlossen",opened:"geöffnet"})[type]||type;
+  return ({warning:"Vorwarnung gesendet",closed:"geschlossen",opened:"geöffnet",maintenance_on:"Wartungsmodus an",maintenance_off:"Wartungsmodus aus",maintenance_error:"Fehler Wartungsmodus",unlock_message:"Freigabe-Meldung gesendet",unlock_message_error:"Freigabe-Meldung fehlgeschlagen"})[type]||type;
 }
 function channelTimeProfileCard(p,channels,canEdit,roleNames={}){
   const status=channelTimeStatusLabel(p),channelOptions=channels.map(c=>`<option value="${esc(c.id)}" ${c.id===p.channelId?"selected":""}>${c.parentName?`${esc(c.parentName)} · `:""}#${esc(c.name)}</option>`).join("");
@@ -4869,7 +4869,7 @@ async function renderDiscordChannelTimes(){
       <div id="channelTimeProfiles">${(c.profiles||[]).map(p=>channelTimeProfileCard(p,channels,canEdit,roleNames)).join("")}</div>
       ${canEdit?`<div class="actions channel-time-main-actions"><button id="channelTimeAdd" type="button" class="secondary">+ Kanalprofil hinzufügen</button><button id="channelTimesSave" type="button">Kanalzeiten speichern</button></div>`:""}
       <div class="card"><div class="title compact-title"><div><h3>Ereignisprotokoll</h3><p class="hint">Letzte automatische und manuelle Kanalwechsel.</p></div></div>
-        <div class="channel-time-events">${(d.state?.events||[]).length?(d.state.events||[]).slice(0,30).map(e=>`<div class="channel-time-event"><time>${esc(discordFormatTime(e.at))}</time><strong>#${esc(e.channelName||e.channelId)}</strong><span>${esc(channelTimeEventLabel(e.type))}</span><small>${esc(e.source||"")}</small></div>`).join(""):'<span class="hint">Noch keine Kanalwechsel protokolliert.</span>'}</div>
+        <div class="channel-time-events">${(d.state?.events||[]).length?(d.state.events||[]).slice(0,30).map(e=>`<div class="channel-time-event"><time>${esc(discordFormatTime(e.at))}</time><strong>${e.channelId||e.channelName?`#${esc(e.channelName||e.channelId)}`:"Wartungsmodus"}</strong><span>${esc(channelTimeEventLabel(e.type))}${e.detail?`<br><small class="${/error/.test(e.type)?"error-text":"hint"}">${esc(e.detail)}</small>`:""}</span><small>${esc(e.source||"")}</small></div>`).join(""):'<span class="hint">Noch keine Kanalwechsel protokolliert.</span>'}</div>
         ${d.state?.lastError?`<div class="error">Letzter Fehler: ${esc(d.state.lastError)}</div>`:""}
       </div>`;
 

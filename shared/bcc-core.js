@@ -266,16 +266,21 @@ function internalServiceHeaders(extra={}){
   return {"X-BWK-Service-Secret":INTERNAL_SERVICE_SECRET,...extra};
 }
 
+// 9.33.1: Standard 5 s; lange Vorgänge (Wartungsmodus: Meldungen + Rechte je Kanal und Rolle, Discord-Wartezeiten)
+// bekommen über options.timeoutMs mehr Zeit. Vorher brach die Weboberfläche nach 5 s ab und meldete einen Fehler,
+// obwohl der Discord-Dienst den Wartungsmodus im Hintergrund noch fertig umschaltete.
 async function discordServiceRequest(pathname, options = {}) {
+  const { timeoutMs: rawTimeout, ...fetchOptions } = options;
+  const timeoutMs = Math.max(1000, Math.min(180000, Number(rawTimeout) || 5000));
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(`${DISCORD_SERVICE_URL}${pathname}`, {
-      ...options,
+      ...fetchOptions,
       signal: controller.signal,
       headers: {
         "Content-Type": "application/json",
-        ...internalServiceHeaders(options.headers || {})
+        ...internalServiceHeaders(fetchOptions.headers || {})
       }
     });
     const text = await response.text();
@@ -291,7 +296,7 @@ async function discordServiceRequest(pathname, options = {}) {
     }
     return {status:response.status, body};
   } catch (e) {
-    if (e.name === "AbortError") throw new Error("Discord-Service antwortet nicht innerhalb von 5 Sekunden.");
+    if (e.name === "AbortError") throw new Error(`Discord-Service antwortet nicht innerhalb von ${Math.round(timeoutMs / 1000)} Sekunden.`);
     throw e;
   } finally {
     clearTimeout(timer);

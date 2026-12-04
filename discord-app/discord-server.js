@@ -1412,13 +1412,19 @@ function loadDiscordInstallation() {
 function discordConfigMissing() { return installationKit.missingDiscord(discordResolved()); }
 function missingConfig() { return [...REQUIRED.filter((key) => !String(process.env[key] || "").trim()), ...discordConfigMissing()]; }
 
+const DISCORD_FETCH_TIMEOUT_MS=20000; // 9.33.1
 async function discordFetch(apiPath, options = {}) {
   const hasBody = options.body !== undefined && options.body !== null;
   // Discord liefert bei HTTP 429 retry_after in Sekunden. Maximal drei Warteversuche,
   // damit die API keine endlosen Schleifen oder eine blockierte Administration verursacht.
   for(let attempt=0;attempt<4;attempt++){
-    const response = await fetch(`${API_BASE}${apiPath}`, {
+    // 9.33.1: Zeitbegrenzung je Anfrage. Ohne sie konnte eine hängende Verbindung die Kanalrechte-Sperre
+    // (Kanalzeiten/Wartungsmodus) beliebig lange festhalten.
+    let response;
+    try{
+    response = await fetch(`${API_BASE}${apiPath}`, {
       ...options,
+      signal: options.signal || AbortSignal.timeout(DISCORD_FETCH_TIMEOUT_MS),
       headers: {
         Authorization: `Bot ${process.env.DISCORD_BOT_TOKEN}`,
         ...(hasBody ? {"Content-Type":"application/json"} : {}),
@@ -1426,6 +1432,10 @@ async function discordFetch(apiPath, options = {}) {
         ...(options.headers || {})
       }
     });
+    }catch(err){
+      if(err?.name==="TimeoutError"||err?.name==="AbortError"){const e=new Error(`Discord antwortet nicht (Zeitüberschreitung nach ${Math.round(DISCORD_FETCH_TIMEOUT_MS/1000)} s): ${apiPath}`);e.status=0;throw e;}
+      throw err;
+    }
     const text = await response.text();
     let body = null;
     if (text) { try { body = JSON.parse(text); } catch { body = text; } }
@@ -2391,6 +2401,8 @@ async function maybeSendChannelTimeWarning(profile,{source="scheduler"}={}){
 async function reconcileChannelTimes({source="scheduler",announce=true}={}){
   if(emergencyState.active||channelTimesState.maintenance?.active)return {ok:true,status:"suspended_by_maintenance_or_emergency"};
   if(channelTimesRunning)return {ok:true,status:"already_running"};
+  // 9.33.1: Während der Wartungsmodus umgeschaltet wird, startet der Zeitplan keine eigene Runde (außer dem Abgleich am Wartungsende).
+  if(maintenanceChanging&&source!=="maintenance-end")return {ok:true,status:"maintenance_changing"};
   channelTimesRunning=true;channelTimesState.lastRunAt=now();channelTimesState.lastError=null;saveChannelTimesState();
   const results=[];
   try{
@@ -2456,6 +2468,20 @@ function channelTimesView(){
 // Permanent Discord permissions remain effective while the NAS and bot are offline.
 // The persisted snapshots are written BEFORE changing an overwrite so a crash is recoverable.
 let maintenanceRunning=false;
+let maintenanceChanging=false; // 9.33.1
+// 9.33.1: Statt sofort mit „Kanalrechte werden gerade verarbeitet“ abzubrechen, kurz warten, bis eine laufende
+// Kanalzeiten-/Wartungsrunde fertig ist (z. B. die minütliche Kanalzeiten-Prüfung).
+async function waitForChannelPermissionsIdle(maxMs=45000){
+  const until=Date.now()+maxMs;
+  while(maintenanceRunning||channelTimesRunning||maintenanceChanging){
+    if(Date.now()>until)throw new Error(`Kanalrechte werden gerade verarbeitet (seit über ${Math.round(maxMs/1000)} s). Bitte erneut versuchen.`);
+    await new Promise(r=>setTimeout(r,250));
+  }
+}
+function recordMaintenanceEvent(type,detail){
+  channelTimesState.events.push({at:now(),type,source:"maintenance",...(detail?{detail:String(detail).slice(0,500)}:{})});
+  saveChannelTimesState();
+}
 function maintenanceTargets(){
   const m=channelTimesState.maintenance||DEFAULT_MAINTENANCE;
   const channelIds=m.scope==="custom"?new Set(m.channelIds||[]):new Set(channelTimesConfig.profiles.filter(p=>p.enabled&&p.channelId).map(p=>p.channelId));
@@ -2498,11 +2524,19 @@ async function sendPendingUnlockMessage(){
   if(!left.length||p.attempts>=3){delete m.unlockPending;}else p.channelIds=left;
   if(errors.length)m.lastError=`Freigabe-Meldung nicht gesendet (${errors.join("; ")})${left.length&&p.attempts<3?" – wird wiederholt":""}`;
   saveChannelTimesState();
+  // 9.33.1: im Ereignisprotokoll festhalten, damit der Ausgang auch später noch nachvollziehbar ist
+  recordMaintenanceEvent(errors.length?"unlock_message_error":"unlock_message",errors.length?m.lastError:`Freigabe-Meldung in ${sent} Kanal/Kanäle gesendet`);
   if(errors.length)warn("⚠️ Freigabe-Meldung:",m.lastError);
   return {sent,left:left.length};
 }
 async function setMaintenance(body){
-  if(maintenanceRunning||channelTimesRunning)throw new Error("Kanalrechte werden gerade verarbeitet. Bitte erneut versuchen.");
+  await waitForChannelPermissionsIdle();
+  maintenanceChanging=true;
+  try{return await setMaintenanceLocked(body);}
+  catch(e){recordMaintenanceEvent("maintenance_error",`${body?.active===true?"Einschalten":body?.active===false?"Ausschalten":"Speichern"}: ${e.message}`);throw e;}
+  finally{maintenanceChanging=false;}
+}
+async function setMaintenanceLocked(body){
   const m=channelTimesState.maintenance;
   const active=body.active===true;
   if(typeof body.active!=="boolean")throw new Error("Wartungsstatus fehlt.");
@@ -2557,7 +2591,7 @@ async function setMaintenance(body){
     try{
       await verifyGuildConfiguration();
       await reconcileChannelTimes({source:"maintenance-end",announce:false});
-    }catch(e){m.lastError=`Kanalzeiten nach der Wartung: ${e.message}`;saveChannelTimesState();}
+    }catch(e){m.lastError=`Kanalzeiten nach der Wartung: ${e.message}`;saveChannelTimesState();recordMaintenanceEvent("maintenance_error",m.lastError);}
     channelTimesState.events.push({at:now(),type:"maintenance_off",source:"manual"});saveChannelTimesState();
   }else{
     m.lockMessage=lockMessage;m.unlockMessage=unlockMessage;saveChannelTimesState();

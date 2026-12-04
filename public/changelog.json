@@ -1,6 +1,17 @@
 {
   "versions": [
     {
+      "version": "9.33.1",
+      "date": "2026-12-04",
+      "title": "Wartungsmodus beim Update zuverlässiger",
+      "changes": [
+        "Behoben: „Freigeben und Installieren“ scheiterte mit „Wartungsmodus konnte nicht aktiviert werden … Kanalrechte werden gerade verarbeitet“, wenn gerade die minütliche Kanalzeiten-Prüfung lief. Der Discord-Bot wartet jetzt bis zu 45 Sekunden, bis sie fertig ist, und der Zeitplan startet während des Umschaltens keine eigene Runde.",
+        "Behoben: Die Weboberfläche brach jede Anfrage an den Discord-Bot nach 5 Sekunden ab. Das Umschalten des Wartungsmodus (Meldungen und Rechte je Kanal und Rolle, ggf. Discord-Wartezeiten) dauert oft länger; dann wurde ein Fehler gemeldet, obwohl der Bot im Hintergrund weiterarbeitete – eine Ursache für die fehlende Freigabe-Meldung nach dem Update. Für den Wartungsmodus gelten jetzt bis zu 120 Sekunden.",
+        "Behoben: Anfragen an Discord haben jetzt eine Zeitbegrenzung (20 Sekunden). Eine hängende Verbindung kann die Sperre für Kanalrechte nicht mehr beliebig lange festhalten.",
+        "Kanalzeiten → Ereignisprotokoll: Einträge zum Wartungsmodus heißen jetzt „Wartungsmodus“ statt „#null“. Fehler beim Umschalten und der Ausgang der Freigabe-Meldung (gesendet / fehlgeschlagen mit Grund) werden dort festgehalten und bleiben sichtbar."
+      ]
+    },
+    {
       "version": "9.33.0",
       "date": "2026-12-04",
       "title": "Programm (Timetable) für Events",

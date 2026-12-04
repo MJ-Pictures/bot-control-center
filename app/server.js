@@ -5142,7 +5142,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (u.pathname === "/api/discord/channel-times/maintenance" && req.method === "PUT") {
       const me=requireCapability(req,res,"discord.channel-times.edit");if(!me)return;
-      try{const body=await readBody(req),result=await discordServiceRequest("/channel-times/maintenance",{method:"PUT",body:JSON.stringify(body||{})});
+      try{const body=await readBody(req),result=await discordServiceRequest("/channel-times/maintenance",{method:"PUT",body:JSON.stringify(body||{}),timeoutMs:120000}); // 9.33.1
         audit(me.login||me.discordUsername||me.name,"discord.channel-times.maintenance",{active:body?.active===true});
         return json(res,200,result.body||{ok:true});
       }catch(e){return json(res,Number(e?.status)||400,{ok:false,error:e.message});}

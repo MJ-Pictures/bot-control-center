@@ -36,7 +36,7 @@ function createUpdateService({dir,stateFile,discord,audit=()=>{},appVersion,now=
   }
   async function setMaintenance(active){
     // Nur {active} senden: sonst würden gespeicherte Sperr-/Entsperrtexte überschrieben.
-    await discord("/channel-times/maintenance",{method:"PUT",body:JSON.stringify({active})});
+    await discord("/channel-times/maintenance",{method:"PUT",body:JSON.stringify({active}),timeoutMs:120000}); // 9.33.1: Umschalten kann dauern
   }
 
   function view(){
