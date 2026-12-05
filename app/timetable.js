@@ -128,8 +128,17 @@ function createTimetable({ file, storage = null, storageKey = "timetable", audit
   const getPublicState = (widgetId) => publicStateFrom(read(), widgetId);
 
   const saveProgram = (body, actor) => transact(async (s) => {
-    const items = (Array.isArray(body?.items) ? body.items : []).map(normalizeItem);
-    if (items.some(x => !x)) throw new Error("Jeder Programmpunkt braucht eine Startzeit und einen Titel.");
+    // 9.33.2: komplett leere Zeilen ignorieren; Fehler nennen Zeile und fehlendes Feld.
+    const raw = (Array.isArray(body?.items) ? body.items : []).filter(x => x && (String(x.start || "").trim() || String(x.title || "").trim() || String(x.subtitle || "").trim()));
+    const items = raw.map((x, i) => {
+      const start = String(x.start || "").slice(0, 16), problems = [];
+      const [date, time] = start.split("T");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "")) problems.push("Datum fehlt");
+      if (!/^\d{2}:\d{2}$/.test(time || "")) problems.push("Uhrzeit fehlt");
+      if (!text(x.title, 80)) problems.push("Thema fehlt");
+      if (problems.length) throw new Error(`Punkt ${i + 1}${text(x.title, 80) ? ` („${text(x.title, 40)}“)` : ""}: ${problems.join(", ")}.`);
+      return normalizeItem(x);
+    });
     const keepManual = s.manualIndex != null ? s.items[s.manualIndex]?.id : null;
     s.items = items.sort((a, b) => a.start.localeCompare(b.start)).slice(0, 200);
     s.eventTitle = text(body?.eventTitle ?? s.eventTitle, 80);

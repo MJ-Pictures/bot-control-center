@@ -2,6 +2,14 @@
 
 Dieses Dokument wird aus `public/changelog.json` erzeugt, dem Protokoll, das auch die Oberfläche anzeigt. Die neueste Version steht oben.
 
+## 9.33.2 – 2026-12-05
+
+**Programm: Punkte einfacher anlegen**
+
+- Behoben: Programmpunkte ließen sich oft nicht speichern („Jeder Programmpunkt braucht eine Startzeit und einen Titel.“). Das kombinierte Datums-Zeit-Feld lieferte einen leeren Wert, solange Datum oder Uhrzeit fehlte; außerdem blockierte eine zusätzlich angelegte leere Zeile das Speichern.
+- Datum, Beginn und Ende sind jetzt getrennte Felder. Neue Zeilen übernehmen das Datum der Zeile davor (sonst heute), der Cursor springt in die Uhrzeit. Ein Ende vor dem Beginn gilt für den Folgetag (z. B. 23:30 bis 00:30).
+- Leere Zeilen werden beim Speichern ignoriert. Fehlt etwas, nennt die Meldung die Zeile und das Feld, z. B. „Punkt 3 („Q&A“): Uhrzeit fehlt.“
+
 ## 9.33.1 – 2026-12-04
 
 **Wartungsmodus beim Update zuverlässiger**

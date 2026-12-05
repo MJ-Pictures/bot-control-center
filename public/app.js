@@ -6920,11 +6920,13 @@ async function renderTimetable(){
   let d;try{d=await faRequest("/api/timetable");}catch(e){root.innerHTML=`<div class="card error">Programm konnte nicht geladen werden: ${esc(e.message)}</div>`;return;}
   const canEdit=hasCapability("twitch.followathon.edit"),dis=canEdit?"":"disabled";
   const hm=iso=>iso?new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",hour:"2-digit",minute:"2-digit",weekday:"short"}).format(new Date(iso)):"";
-  const itemRow=(x={})=>`<tr class="tt-item"><td><input type="datetime-local" data-tt="start" value="${esc(x.start||"")}" ${dis}></td><td><input type="datetime-local" data-tt="end" value="${esc(x.end||"")}" ${dis}></td>
+  // 9.33.2: Datum und Uhrzeit getrennt (ein halb ausgefülltes Datums-Zeit-Feld lieferte einen leeren Wert); Ende nur als Uhrzeit.
+  const todayBerlin=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Berlin"}).format(new Date());
+  const itemRow=(x={})=>{const [sd,st]=String(x.start||"").split("T"),et=String(x.end||"").split("T")[1]||"";return `<tr class="tt-item"><td><input type="date" data-tt="date" value="${esc(sd||x.date||"")}" ${dis}></td><td><input type="time" data-tt="time" value="${esc(st||"")}" ${dis}></td><td><input type="time" data-tt="endtime" value="${esc(et)}" ${dis}></td>
     <td><input data-tt="title" maxlength="80" value="${esc(x.title||"")}" placeholder="Thema" ${dis}></td><td><input data-tt="subtitle" maxlength="100" value="${esc(x.subtitle||"")}" placeholder="Untertitel / Gast" ${dis}></td>
     <td><label class="checkline"><input type="checkbox" data-tt="hidden" ${x.hidden?"checked":""} ${dis}> aus</label><input type="hidden" data-tt="id" value="${esc(x.id||"")}"></td>
     <td>${x.id?(x.id===d.now?'<span class="diag-badge ok">JETZT</span>':x.id===d.next?'<span class="diag-badge warn">NÄCHSTES</span>':""):""}${x.id&&d.delayMinutes&&d.effective[x.id]&&!x.hidden?`<div class="hint">→ ${esc(hm(d.effective[x.id]))}</div>`:""}</td>
-    <td>${canEdit?`${x.id?`<button type="button" class="secondary" data-tt-set="${esc(x.id)}" title="Als „Jetzt“ setzen">▶</button> `:""}<button type="button" class="secondary" data-tt-del>✕</button>`:""}</td></tr>`;
+    <td>${canEdit?`${x.id?`<button type="button" class="secondary" data-tt-set="${esc(x.id)}" title="Als „Jetzt“ setzen">▶</button> `:""}<button type="button" class="secondary" data-tt-del>✕</button>`:""}</td></tr>`;};
   const cur=d.items.find(x=>x.id===d.now),nxt=d.items.find(x=>x.id===d.next);
   const wRow=w=>{
     const sel=(k,opts,v)=>`<select data-tw="${k}" ${dis}>${opts.map(([a,b])=>`<option value="${a}" ${v===a?"selected":""}>${esc(b)}</option>`).join("")}</select>`;
@@ -6961,8 +6963,8 @@ async function renderTimetable(){
     </div>
     <div class="card"><h3>Programmpunkte</h3>
       <div class="form-grid fa-form"><label>Event-Titel (optional)<input id="ttEvent" maxlength="80" value="${esc(d.eventTitle)}" ${dis}></label></div>
-      <table class="tt-table"><thead><tr><th>Start</th><th>Ende (optional)</th><th>Thema</th><th>Untertitel / Gast</th><th></th><th></th><th></th></tr></thead><tbody id="ttRows">${d.items.map(itemRow).join("")}</tbody></table>
-      <p class="hint">Ohne Ende läuft ein Punkt bis zum Start des nächsten. Mit Ende zeigt die Ecke dazwischen nur „Als Nächstes“. „aus“ blendet einen Punkt aus, ohne ihn zu löschen. Die Reihenfolge ergibt sich beim Speichern aus den Startzeiten.</p>
+      <table class="tt-table"><thead><tr><th>Datum</th><th>Beginn</th><th>Ende (optional)</th><th>Thema</th><th>Untertitel / Gast</th><th></th><th></th><th></th></tr></thead><tbody id="ttRows">${d.items.map(itemRow).join("")}</tbody></table>
+      <p class="hint">Datum, Beginn und Thema sind Pflicht; komplett leere Zeilen werden beim Speichern ignoriert. Liegt das Ende vor dem Beginn, gilt es für den Folgetag. Ohne Ende läuft ein Punkt bis zum Start des nächsten. Mit Ende zeigt die Ecke dazwischen nur „Als Nächstes“. „aus“ blendet einen Punkt aus, ohne ihn zu löschen. Die Reihenfolge ergibt sich beim Speichern aus den Startzeiten.</p>
       ${canEdit?'<div class="row wrap"><button id="ttAdd" class="secondary">Punkt hinzufügen</button><button id="ttSave">Programm speichern</button></div>':""}
     </div>
     <h3>Anzeigen (OBS-Browserquellen)</h3>
@@ -6974,9 +6976,13 @@ async function renderTimetable(){
   $("ttDelaySet")?.addEventListener("click",()=>act("delay",{minutes:Number($("ttDelay").value)||0}));
   root.querySelectorAll("[data-tt-set]").forEach(b=>b.addEventListener("click",()=>act("set",{id:b.dataset.ttSet})));
   const bindDel=()=>root.querySelectorAll("[data-tt-del]").forEach(b=>{b.onclick=()=>b.closest("tr").remove();});bindDel();
-  $("ttAdd")?.addEventListener("click",()=>{const last=[...root.querySelectorAll('#ttRows [data-tt="start"]')].map(i=>i.value).filter(Boolean).sort().pop()||"";$("ttRows").insertAdjacentHTML("beforeend",itemRow({start:last}));bindDel();});
+  $("ttAdd")?.addEventListener("click",()=>{const last=[...root.querySelectorAll('#ttRows [data-tt="date"]')].map(i=>i.value).filter(Boolean).sort().pop()||todayBerlin();$("ttRows").insertAdjacentHTML("beforeend",itemRow({date:last}));bindDel();$("ttRows").lastElementChild?.querySelector('[data-tt="time"]')?.focus();});
   $("ttSave")?.addEventListener("click",async()=>{
-    const items=[...root.querySelectorAll("#ttRows tr")].map(tr=>{const g=k=>tr.querySelector(`[data-tt="${k}"]`);return {id:g("id").value,start:g("start").value,end:g("end").value,title:g("title").value,subtitle:g("subtitle").value,hidden:g("hidden").checked};});
+    const nextDay=d=>{const t=new Date(`${d}T12:00:00Z`);t.setUTCDate(t.getUTCDate()+1);return t.toISOString().slice(0,10);};
+    const items=[...root.querySelectorAll("#ttRows tr")].map(tr=>{const g=k=>tr.querySelector(`[data-tt="${k}"]`);const date=g("date").value,time=g("time").value,et=g("endtime").value;
+      const start=date||time?`${date}T${time}`:"",end=date&&time&&et?`${et<=time?nextDay(date):date}T${et}`:"";
+      return {id:g("id").value,start,end,title:g("title").value,subtitle:g("subtitle").value,hidden:g("hidden").checked,blank:!time&&!g("title").value.trim()&&!g("subtitle").value.trim()};})
+      .filter(x=>!x.blank).map(({blank,...x})=>x); // nur vorausgefülltes Datum = leere Zeile
     try{await faRequest("/api/timetable/program",{method:"POST",body:JSON.stringify({eventTitle:$("ttEvent").value,items})});showToast("Programm gespeichert.","success");renderTimetable();}catch(e){showToast(e.message,"error");}
   });
   const collectWidgets=()=>[...root.querySelectorAll(".tt-widget")].map(card=>{
