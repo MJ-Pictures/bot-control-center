@@ -2,6 +2,14 @@
 
 Dieses Dokument wird aus `public/changelog.json` erzeugt, dem Protokoll, das auch die Oberfläche anzeigt. Die neueste Version steht oben.
 
+## 9.33.3 – 2026-12-05
+
+**Programm: Uhrzeiten schneller eintragen**
+
+- Behoben: In Safari zeigten die Uhrzeitfelder graue Scheinwerte (z. B. die Stunde), die gar nicht eingetragen waren – das Speichern scheiterte mit „Uhrzeit fehlt“. Beginn und Ende sind jetzt einfache Textfelder: „1235“, „12.35“ oder „12:35“ wird zu 12:35, „9“ zu 09:00. Ungültige Eingaben werden rot markiert.
+- Ein neuer Programmpunkt übernimmt das Datum des vorherigen und beginnt automatisch mit dessen Ende (ohne Ende: mit dessen Beginn); der Cursor springt direkt ins Thema.
+- Zeilen ohne Thema und Untertitel gelten als leer und werden beim Speichern ignoriert, auch wenn Datum und Beginn vorausgefüllt sind.
+
 ## 9.33.2 – 2026-12-05
 
 **Programm: Punkte einfacher anlegen**

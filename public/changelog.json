@@ -1,6 +1,16 @@
 {
   "versions": [
     {
+      "version": "9.33.3",
+      "date": "2026-12-05",
+      "title": "Programm: Uhrzeiten schneller eintragen",
+      "changes": [
+        "Behoben: In Safari zeigten die Uhrzeitfelder graue Scheinwerte (z. B. die Stunde), die gar nicht eingetragen waren – das Speichern scheiterte mit „Uhrzeit fehlt“. Beginn und Ende sind jetzt einfache Textfelder: „1235“, „12.35“ oder „12:35“ wird zu 12:35, „9“ zu 09:00. Ungültige Eingaben werden rot markiert.",
+        "Ein neuer Programmpunkt übernimmt das Datum des vorherigen und beginnt automatisch mit dessen Ende (ohne Ende: mit dessen Beginn); der Cursor springt direkt ins Thema.",
+        "Zeilen ohne Thema und Untertitel gelten als leer und werden beim Speichern ignoriert, auch wenn Datum und Beginn vorausgefüllt sind."
+      ]
+    },
+    {
       "version": "9.33.2",
       "date": "2026-12-05",
       "title": "Programm: Punkte einfacher anlegen",

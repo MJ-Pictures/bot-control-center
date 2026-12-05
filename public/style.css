@@ -2512,3 +2512,7 @@ a.btn{display:inline-flex;align-items:center;justify-content:center}
 .tt-table input{width:100%;min-width:0}
 .tt-table td{vertical-align:top}
 .tt-widget{margin-top:12px}
+
+/* 9.33.3 */
+.tt-table .tt-time{max-width:90px;text-align:center;font-variant-numeric:tabular-nums}
+.tt-table .tt-time.invalid{outline:2px solid #e5534b}

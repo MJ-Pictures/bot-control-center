@@ -29,9 +29,9 @@ test("Ende am Folgetag (über Mitternacht) wird angenommen", async () => {
 
 test("Oberfläche: getrennte Datum-/Uhrzeit-Felder, Folgetag-Logik, Datum aus vorheriger Zeile", () => {
   const app = fs.readFileSync(path.join(__dirname, "..", "public/app.js"), "utf8");
-  assert.match(app, /<input type="date" data-tt="date"/); assert.match(app, /<input type="time" data-tt="time"/); assert.match(app, /data-tt="endtime"/);
+  assert.match(app, /<input type="date" data-tt="date"/); assert.match(app, /class="tt-time" data-tt="time"/); assert.match(app, /data-tt="endtime"/); // 9.33.3: Textfeld statt type=time
   assert.doesNotMatch(app, /type="datetime-local" data-tt="start"/);
   assert.match(app, /end=date&&time&&et\?`\$\{et<=time\?nextDay\(date\):date\}T\$\{et\}`:""/);
-  assert.match(app, /map\(i=>i\.value\)\.filter\(Boolean\)\.sort\(\)\.pop\(\)\|\|todayBerlin\(\)/);
-  assert.match(app, /blank:!time&&!g\("title"\)\.value\.trim\(\)&&!g\("subtitle"\)\.value\.trim\(\)/);
+  assert.match(app, /const date=g\("date"\)\|\|todayBerlin\(\)/); // 9.33.3: Datum der letzten Zeile
+  assert.match(app, /blank:!g\("title"\)\.value\.trim\(\)&&!g\("subtitle"\)\.value\.trim\(\)/);
 });
