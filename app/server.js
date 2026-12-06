@@ -797,6 +797,7 @@ const ACCESS_CATALOG = [
   {group:"Live-Betrieb",key:"followathon",label:"Followathon",view:"twitch.followathon.view",edit:"twitch.followathon.edit"},
   {group:"Live-Betrieb",key:"subathon",label:"Subathon",view:"twitch.subathon.view",edit:"twitch.subathon.edit"},
   {group:"Live-Betrieb",key:"bingo",label:"Stream-Bingo",view:"twitch.bingo.view",edit:"twitch.bingo.edit"}, // 9.31.0
+  {group:"Live-Betrieb",key:"timetable",label:"Programm (Timetable)",view:"twitch.timetable.view",edit:"twitch.timetable.edit"}, // 9.34.0: eigenes Recht, Twitch-Mods automatisch
   {group:"Live-Betrieb",key:"stubenkontrolle",label:"Stubenkontrolle",view:"twitch.stubenkontrolle.view",edit:"twitch.stubenkontrolle.edit"},
   {group:"Live-Betrieb",key:"clips",label:"Clips",view:"twitch.clips.view",edit:"twitch.clips.edit"},
   {group:"Moderation",key:"moderation",label:"Chat-Filter",view:"twitch.moderation.view",edit:"twitch.moderation.edit"},
@@ -844,6 +845,7 @@ const LEGACY_CAPABILITY_MAP={
   "twitch.followathon":["twitch.followathon.view","twitch.followathon.edit"],
   "twitch.subathon":["twitch.subathon.view","twitch.subathon.edit"],
   "twitch.bingo":["twitch.bingo.view","twitch.bingo.edit"],
+  "twitch.timetable":["twitch.timetable.view","twitch.timetable.edit"],
   "twitch.stubenkontrolle":["twitch.stubenkontrolle.view","twitch.stubenkontrolle.edit"],
   "twitch.clips":["twitch.clips.view","twitch.clips.edit"],
   "twitch.moderation":["twitch.moderation.view","twitch.moderation.edit"],
@@ -867,7 +869,8 @@ const LEGACY_CAPABILITY_MAP={
   "social.publications":["social.publications.view"],
   "social.settings":["social.settings.view","social.settings.edit"]
 };
-const TWITCH_MOD_DEFAULT=["twitch.dashboard.view"];
+// 9.34.0: Twitch-Mods dürfen das Programm im laufenden Event anpassen.
+const TWITCH_MOD_DEFAULT=["twitch.dashboard.view","twitch.timetable.view","twitch.timetable.edit"];
 // Rechte, die Discord-Rollen von sich aus mitbringen (9.12.0: Rollen-IDs kommen aus Profil & Branding).
 const DISCORD_MODERATOR_DEFAULT=["discord.dashboard.view","discord.reports.view","discord.reports.edit"];
 const DISCORD_ADMINISTRATOR_DEFAULT=["discord.dashboard.view","discord.reports.view","discord.reports.edit"];
@@ -1367,7 +1370,7 @@ function apiCapabilityFor(pathname,method){
   if(p==="/api/status"||p==="/api/dashboard-summary")return"twitch.dashboard.view";
   if(p.startsWith("/api/followathon"))return p.includes("/public/")?null:"twitch.followathon.view";
   if(p.startsWith("/api/subathon"))return p.includes("/public/")?null:"twitch.subathon.view";
-  if(p.startsWith("/api/timetable"))return p.includes("/public/")?null:(write?"twitch.followathon.edit":"twitch.followathon.view"); // 9.33.0 wie die übrigen Overlays
+  if(p.startsWith("/api/timetable"))return p.includes("/public/")?null:(write?"twitch.timetable.edit":"twitch.timetable.view"); // 9.34.0: eigenes Recht
   if(p.startsWith("/api/credits"))return p.includes("/public/")?null:(write?"twitch.followathon.edit":"twitch.followathon.view"); // 9.32.0 wie die übrigen Overlays
   if(p.startsWith("/api/bingo"))return p.includes("/public/")?null:(write?"twitch.bingo.edit":"twitch.bingo.view"); // 9.31.0
   if(p==="/api/follower-alert")return write?"twitch.followathon.edit":"twitch.followathon.view";
@@ -3714,7 +3717,7 @@ const server = http.createServer(async (req, res) => {
         discordInvite:"discord.channels.view",discordLevelPlayers:"discord.moderation.view",discordUserHistory:"discord.moderation.view",
         discordEmergency:"@admin",discordLogsAdmin:"@admin",updates:"@owner",
         socialOverview:"@owner",socialInstagram:"@owner",socialTikTok:"@owner",socialPublications:"@owner",socialSettings:"@owner",
-        followathon:"twitch.followathon.view",subathon:"twitch.subathon.view",bingo:"twitch.bingo.view",credits:"twitch.followathon.view",timetable:"twitch.followathon.view",clips:"twitch.clips.view",giveaway:"twitch.giveaway.view",
+        followathon:"twitch.followathon.view",subathon:"twitch.subathon.view",bingo:"twitch.bingo.view",credits:"twitch.followathon.view",timetable:"twitch.timetable.view",clips:"twitch.clips.view",giveaway:"twitch.giveaway.view",
         moderation:"twitch.moderation.view",blocked:"twitch.blocked.view",discordOverview:"discord.dashboard.view",
         discordChannels:"discord.channels.view",discordRoles:"discord.roles.view",discordMembers:"discord.members.view",
         discordChannelTimes:"discord.channel-times.view",discordWelcome:"discord.onboarding.view",
@@ -5522,7 +5525,7 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === "/timetable/overlay" && req.method === "GET") return send(res,200,fs.readFileSync(path.join(PUBLIC_DIR,"timetable-overlay.html")),"text/html; charset=utf-8");
     if (u.pathname === "/api/timetable" || u.pathname.startsWith("/api/timetable/")) {
       const write=req.method!=="GET";
-      const me=requireCapability(req,res,write?"twitch.followathon.edit":"twitch.followathon.view"); if(!me)return;
+      const me=requireCapability(req,res,write?"twitch.timetable.edit":"twitch.timetable.view"); if(!me)return; // 9.34.0
       const actor=me.login||me.name||"moderator";
       try{
         if(u.pathname==="/api/timetable"&&req.method==="GET")return json(res,200,timetable.getAdminState());
@@ -5531,7 +5534,7 @@ const server = http.createServer(async (req, res) => {
         if(u.pathname==="/api/timetable/widgets"&&req.method==="POST")return json(res,200,await timetable.saveWidgets(body,actor));
         if(u.pathname==="/api/timetable/action"&&req.method==="POST")return json(res,200,await timetable.action(String(body?.action||""),body,actor));
         return json(res,404,{error:"Unbekannte Programm-Schnittstelle."});
-      }catch(e){return json(res,400,{error:e.message});}
+      }catch(e){return e.conflict?json(res,409,{error:e.message,conflict:true}):json(res,400,{error:e.message});}
     }
 
     // 9.32.0: Abspann

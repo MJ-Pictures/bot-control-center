@@ -2,6 +2,16 @@
 
 Dieses Dokument wird aus `public/changelog.json` erzeugt, dem Protokoll, das auch die Oberfläche anzeigt. Die neueste Version steht oben.
 
+## 9.34.0 – 2026-12-07
+
+**Programm im laufenden Event anpassen**
+
+- Neu: Unter jedem gespeicherten Programmpunkt gibt es eine Live-Zeile, die sofort wirkt: ▲/▼ tauscht mit dem Nachbarpunkt (die Zeitfenster wandern mit, die Pause bleibt), „−5/+5 ab hier“ verschiebt den Punkt und alle folgenden, „Dauer −5/+5“ verlängert oder kürzt ihn (folgende Punkte rücken nach), „⏱ Jetzt starten“ lässt ihn sofort beginnen und alle folgenden um dieselbe Zeit rücken (mit Rückfrage).
+- Eine laufende Verspätung wird dabei berücksichtigt; „Jetzt starten“ beendet die manuelle Steuerung. ▶ heißt jetzt „Nur als Jetzt markieren“ und ändert keine Zeiten.
+- Neues Recht „Programm (Timetable)“ (Live-Betrieb). Twitch-Moderatoren erhalten es automatisch und können das Programm im Hintergrund anpassen. Bisher hing das Programm am Followathon-Recht – wer kein Mod und kein Admin ist, braucht jetzt das neue Recht.
+- Schutz bei zwei Bearbeitern: Wer mit einem veralteten Stand speichert, bekommt den Hinweis, wer inzwischen geändert hat, und kann neu laden statt die Änderungen des anderen zu überschreiben. „Zuletzt geändert von …“ steht über der Liste.
+- Bei ungespeicherten Änderungen sind die Live-Knöpfe gesperrt. Die Seite lädt alle 15 Sekunden neu, aber nie während einer Eingabe.
+
 ## 9.33.3 – 2026-12-05
 
 **Programm: Uhrzeiten schneller eintragen**

@@ -473,7 +473,7 @@ const NAV_GROUPS={
   dashboard:{label:"Übersicht",icon:"⌂",items:[{tab:"dashboard",label:"Dashboard",capability:"twitch.dashboard.view"}]},
   automation:{label:"Automatisierung",icon:"⚙",items:[{tab:"commands",label:"Commands",capability:"twitch.commands.view"},{tab:"timers",label:"Timer-Nachrichten",capability:"twitch.timers.view"},{tab:"autoreplies",label:"Auto-Replies",capability:"twitch.autoreplies.view"}]},
   community:{label:"Community",icon:"♟",items:[{tab:"events",label:"Community",capability:"twitch.community.view"},{tab:"watchtime",label:"Watchtime",capability:"twitch.watchtime.view"},{tab:"followage",label:"Followage",capability:"twitch.followage.view"},{tab:"chatters",label:"Top-Chatters",capability:"twitch.followage.view"},{tab:"team",label:"Team",capability:"twitch.team.view"},{tab:"lurk",label:"Lurk-Rückkehr",capability:"twitch.community.view",module:"lurkReturn"}]},
-  live:{label:"Live-Zentrale",icon:"●",items:[{tab:"eventprofiles",label:"Event-Profile",capability:"twitch.eventprofiles.view",module:"eventProfiles"},{tab:"stubenkontrolle",label:"Stubenkontrolle",capability:"twitch.stubenkontrolle.view",module:"stubenkontrolle"},{tab:"followathon",label:"Followathon",capability:"twitch.followathon.view",module:"followathon"},{tab:"subathon",label:"Subathon",capability:"twitch.subathon.view",module:"subathon"},{tab:"bingo",label:"Stream-Bingo",capability:"twitch.bingo.view",module:"bingo"},{tab:"credits",label:"Abspann",capability:"twitch.followathon.view",module:"credits"},{tab:"timetable",label:"Programm",capability:"twitch.followathon.view",module:"timetable"},{tab:"followerAlert",label:"Follower-Alert",capability:"twitch.followathon.view",module:"followerAlert"},{tab:"chatOverlay",label:"Chat-Overlay",capability:"twitch.followathon.view",module:"chatOverlay"},{tab:"clips",label:"Clips",capability:"twitch.clips.view",module:"clips"},{tab:"giveaway",label:"Gewinnspiel",capability:"twitch.giveaway.view",module:"giveaway"}]},
+  live:{label:"Live-Zentrale",icon:"●",items:[{tab:"eventprofiles",label:"Event-Profile",capability:"twitch.eventprofiles.view",module:"eventProfiles"},{tab:"stubenkontrolle",label:"Stubenkontrolle",capability:"twitch.stubenkontrolle.view",module:"stubenkontrolle"},{tab:"followathon",label:"Followathon",capability:"twitch.followathon.view",module:"followathon"},{tab:"subathon",label:"Subathon",capability:"twitch.subathon.view",module:"subathon"},{tab:"bingo",label:"Stream-Bingo",capability:"twitch.bingo.view",module:"bingo"},{tab:"credits",label:"Abspann",capability:"twitch.followathon.view",module:"credits"},{tab:"timetable",label:"Programm",capability:"twitch.timetable.view",module:"timetable"},{tab:"followerAlert",label:"Follower-Alert",capability:"twitch.followathon.view",module:"followerAlert"},{tab:"chatOverlay",label:"Chat-Overlay",capability:"twitch.followathon.view",module:"chatOverlay"},{tab:"clips",label:"Clips",capability:"twitch.clips.view",module:"clips"},{tab:"giveaway",label:"Gewinnspiel",capability:"twitch.giveaway.view",module:"giveaway"}]},
   moderation:{label:"Moderation",icon:"◆",items:[{tab:"moderation",label:"Chat-Filter",capability:"twitch.moderation.view",module:"twitchChatFilter"},{tab:"wordFilter",label:"Wortfilter",anyCapabilities:["twitch.moderation.view","twitch.blocked.view","discord.moderation.view"],module:"wordFilter"},{tab:"blocked",label:"Legacy-Wortliste",capability:"twitch.blocked.view",module:"wordFilter"}]},
   giveaway:{label:"Gewinnspiel",icon:"★",items:[{tab:"giveaway",label:"Gewinnspiel",capability:"twitch.giveaway.view",module:"giveaway"}]},
   analytics:{label:"Auswertung",icon:"▥",items:[{tab:"statistics",label:"Statistiken",capability:"twitch.statistics.view"},{tab:"activity",label:"Activity Board",capability:"twitch.activity.view"}]},
@@ -6913,20 +6913,26 @@ async function faAction(action,extra={}){
   catch(e){showToast(e.message,"error");}
 }
 // 9.33.0: Programm (Timetable) für Events. Programmpunkte, Steuerung, Anzeigen (Timetable / Ecke) mit eigener OBS-Adresse.
-let ttRefreshTimer=null;
+let ttRefreshTimer=null,ttDirty=false;
 function stopTimetableRefresh(){if(ttRefreshTimer){clearInterval(ttRefreshTimer);ttRefreshTimer=null;}}
 async function renderTimetable(){
-  const root=$("timetable");if(!root||!hasCapability("twitch.followathon.view"))return;
+  const root=$("timetable");if(!root||!hasCapability("twitch.timetable.view"))return; // 9.34.0: eigenes Recht
   let d;try{d=await faRequest("/api/timetable");}catch(e){root.innerHTML=`<div class="card error">Programm konnte nicht geladen werden: ${esc(e.message)}</div>`;return;}
-  const canEdit=hasCapability("twitch.followathon.edit"),dis=canEdit?"":"disabled";
+  const canEdit=hasCapability("twitch.timetable.edit"),dis=canEdit?"":"disabled";
   const hm=iso=>iso?new Intl.DateTimeFormat("de-DE",{timeZone:"Europe/Berlin",hour:"2-digit",minute:"2-digit",weekday:"short"}).format(new Date(iso)):"";
   // 9.33.2: Datum und Uhrzeit getrennt (ein halb ausgefülltes Datums-Zeit-Feld lieferte einen leeren Wert); Ende nur als Uhrzeit.
   const todayBerlin=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Berlin"}).format(new Date());
+  // 9.34.0: Live-Anpassung im laufenden Event – wirkt sofort auf den gespeicherten Stand (auch für Mods).
+  const liveRow=x=>`<tr class="tt-live" data-tt-live-for="${esc(x.id)}"><td colspan="8"><div class="tt-live-actions"><span class="hint">Live:</span>
+    <button type="button" class="secondary" data-tt-live="swap" data-dir="up" data-id="${esc(x.id)}" title="Mit dem Punkt davor tauschen">▲</button><button type="button" class="secondary" data-tt-live="swap" data-dir="down" data-id="${esc(x.id)}" title="Mit dem Punkt danach tauschen">▼</button>
+    <span class="tt-live-sep">·</span><button type="button" class="secondary" data-tt-live="shift" data-min="-5" data-id="${esc(x.id)}" title="Diesen und alle folgenden Punkte 5 Min. früher">−5 ab hier</button><button type="button" class="secondary" data-tt-live="shift" data-min="5" data-id="${esc(x.id)}" title="Diesen und alle folgenden Punkte 5 Min. später">+5 ab hier</button>
+    <span class="tt-live-sep">·</span><button type="button" class="secondary" data-tt-live="extend" data-min="-5" data-id="${esc(x.id)}" title="5 Min. kürzer, folgende Punkte rücken nach">Dauer −5</button><button type="button" class="secondary" data-tt-live="extend" data-min="5" data-id="${esc(x.id)}" title="5 Min. länger, folgende Punkte rücken nach">Dauer +5</button>
+    <span class="tt-live-sep">·</span><button type="button" class="secondary" data-tt-live="startNow" data-id="${esc(x.id)}" title="Beginnt jetzt, folgende Punkte rücken um dieselbe Zeit">⏱ Jetzt starten</button></div></td></tr>`;
   const itemRow=(x={})=>{const [sd,st]=String(x.start||"").split("T"),et=String(x.end||"").split("T")[1]||"";return `<tr class="tt-item"><td><input type="date" data-tt="date" value="${esc(sd||x.date||"")}" ${dis}></td><td><input type="text" inputmode="numeric" maxlength="5" placeholder="hh:mm" class="tt-time" data-tt="time" value="${esc(st||x.time||"")}" ${dis}></td><td><input type="text" inputmode="numeric" maxlength="5" placeholder="hh:mm" class="tt-time" data-tt="endtime" value="${esc(et)}" ${dis}></td>
     <td><input data-tt="title" maxlength="80" value="${esc(x.title||"")}" placeholder="Thema" ${dis}></td><td><input data-tt="subtitle" maxlength="100" value="${esc(x.subtitle||"")}" placeholder="Untertitel / Gast" ${dis}></td>
     <td><label class="checkline"><input type="checkbox" data-tt="hidden" ${x.hidden?"checked":""} ${dis}> aus</label><input type="hidden" data-tt="id" value="${esc(x.id||"")}"></td>
     <td>${x.id?(x.id===d.now?'<span class="diag-badge ok">JETZT</span>':x.id===d.next?'<span class="diag-badge warn">NÄCHSTES</span>':""):""}${x.id&&d.delayMinutes&&d.effective[x.id]&&!x.hidden?`<div class="hint">→ ${esc(hm(d.effective[x.id]))}</div>`:""}</td>
-    <td>${canEdit?`${x.id?`<button type="button" class="secondary" data-tt-set="${esc(x.id)}" title="Als „Jetzt“ setzen">▶</button> `:""}<button type="button" class="secondary" data-tt-del>✕</button>`:""}</td></tr>`;};
+    <td>${canEdit?`${x.id?`<button type="button" class="secondary" data-tt-set="${esc(x.id)}" title="Nur als „Jetzt“ markieren (Zeiten bleiben)">▶</button> `:""}<button type="button" class="secondary" data-tt-del>✕</button>`:""}</td></tr>${canEdit&&x.id?liveRow(x):""}`;};
   const cur=d.items.find(x=>x.id===d.now),nxt=d.items.find(x=>x.id===d.next);
   const wRow=w=>{
     const sel=(k,opts,v)=>`<select data-tw="${k}" ${dis}>${opts.map(([a,b])=>`<option value="${a}" ${v===a?"selected":""}>${esc(b)}</option>`).join("")}</select>`;
@@ -6962,39 +6968,62 @@ async function renderTimetable(){
         <label>Verspätung (Min.)<input id="ttDelay" type="number" min="-240" max="600" value="${d.delayMinutes}" style="max-width:110px"></label><button id="ttDelaySet" class="secondary">Übernehmen</button></div>`:""}
     </div>
     <div class="card"><h3>Programmpunkte</h3>
+      ${d.programBy?`<p class="hint">Zuletzt geändert von <strong>${esc(d.programBy)}</strong>${d.programAt?` · ${esc(hm(d.programAt))}`:""}</p>`:""}
+      <div id="ttConflict" class="card error" hidden><span id="ttConflictText"></span> <button type="button" id="ttReload" class="secondary">Neu laden</button></div>
+      ${canEdit?'<p id="ttDirtyHint" class="hint warn-text" hidden>Ungespeicherte Änderungen – die Live-Knöpfe sind gesperrt, bis du speicherst oder neu lädst.</p>':""}
       <div class="form-grid fa-form"><label>Event-Titel (optional)<input id="ttEvent" maxlength="80" value="${esc(d.eventTitle)}" ${dis}></label></div>
       <table class="tt-table"><thead><tr><th>Datum</th><th>Beginn</th><th>Ende (optional)</th><th>Thema</th><th>Untertitel / Gast</th><th></th><th></th><th></th></tr></thead><tbody id="ttRows">${d.items.map(itemRow).join("")}</tbody></table>
-      <p class="hint">Datum, Beginn und Thema sind Pflicht; Uhrzeiten einfach tippen („1235“, „12.35“ oder „12:35“). Ein neuer Punkt beginnt automatisch mit dem Ende des vorherigen; komplett leere Zeilen werden beim Speichern ignoriert. Liegt das Ende vor dem Beginn, gilt es für den Folgetag. Ohne Ende läuft ein Punkt bis zum Start des nächsten. Mit Ende zeigt die Ecke dazwischen nur „Als Nächstes“. „aus“ blendet einen Punkt aus, ohne ihn zu löschen. Die Reihenfolge ergibt sich beim Speichern aus den Startzeiten.</p>
+      <p class="hint">Datum, Beginn und Thema sind Pflicht; Uhrzeiten einfach tippen („1235“, „12.35“ oder „12:35“). Ein neuer Punkt beginnt automatisch mit dem Ende des vorherigen; komplett leere Zeilen werden beim Speichern ignoriert. Liegt das Ende vor dem Beginn, gilt es für den Folgetag. Ohne Ende läuft ein Punkt bis zum Start des nächsten. Mit Ende zeigt die Ecke dazwischen nur „Als Nächstes“. „aus“ blendet einen Punkt aus, ohne ihn zu löschen. Die Reihenfolge ergibt sich beim Speichern aus den Startzeiten.${canEdit?" Die Live-Zeile unter jedem gespeicherten Punkt wirkt sofort: ▲/▼ tauscht mit dem Nachbarn, ±5 ab hier verschiebt den Punkt und alle folgenden, Dauer ±5 verlängert oder kürzt (folgende rücken nach), ⏱ startet den Punkt jetzt. Die Seite lädt alle 15 Sekunden neu, solange du nichts eintippst.":""}</p>
       ${canEdit?'<div class="row wrap"><button id="ttAdd" class="secondary">Punkt hinzufügen</button><button id="ttSave">Programm speichern</button></div>':""}
     </div>
     <h3>Anzeigen (OBS-Browserquellen)</h3>
     <p class="hint">Jede Anzeige hat eine eigene Adresse und eigene Einstellungen. Timetable z. B. als 1920 × 1080 über den Pausenscreen legen, die Ecke als 1920 × 1080 über die Szenen (sie sitzt in der gewählten Ecke). Hintergrund ist transparent; der Kasten hinter dem Text lässt sich bis 0 % ausblenden.</p>
     <div id="ttWidgets">${d.widgets.map(wRow).join("")}</div>
     ${canEdit?'<div class="row wrap"><button id="ttWAddBoard" class="secondary">Timetable hinzufügen</button><button id="ttWAddCorner" class="secondary">Ecke hinzufügen</button><button id="ttWSave">Anzeigen speichern</button></div>':""}`;
-  const act=async(action,extra={})=>{try{await faRequest("/api/timetable/action",{method:"POST",body:JSON.stringify({action,...extra})});renderTimetable();}catch(e){showToast(e.message,"error");}};
+  // 9.34.0: Konflikt (409) erkennen – faRequest kennt den Status nicht.
+  const ttPost=async(url,body)=>{const r=await fetch(url,{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}),j=await r.json().catch(()=>({}));
+    if(!r.ok){const e=new Error(j.error||`HTTP ${r.status}`);e.conflict=r.status===409||j.conflict===true;throw e;}return j;};
+  const showConflict=msg=>{const c=$("ttConflict");if(!c)return showToast(msg,"error");$("ttConflictText").textContent=msg;c.hidden=false;c.scrollIntoView({block:"nearest"});};
+  $("ttReload")?.addEventListener("click",()=>{ttDirty=false;renderTimetable();});
+  // Ungespeicherte Änderungen: Live-Knöpfe sperren, Auto-Neuladen aussetzen.
+  const progCard=root.querySelector("#ttRows")?.closest(".card");
+  const markDirty=()=>{ttDirty=true;$("ttDirtyHint")&&($("ttDirtyHint").hidden=false);root.querySelectorAll("[data-tt-live]").forEach(b=>{b.disabled=true;});};
+  ttDirty=false;
+  progCard?.addEventListener("input",e=>{if(e.target.closest("#ttRows")||e.target.id==="ttEvent")markDirty();});
+  progCard?.addEventListener("change",e=>{if(e.target.closest("#ttRows")||e.target.id==="ttEvent")markDirty();});
+  root.querySelectorAll("[data-tt-live]").forEach(b=>b.addEventListener("click",async()=>{
+    if(ttDirty){showToast("Bitte erst speichern oder neu laden – es gibt ungespeicherte Änderungen.","error");return;}
+    const name=b.dataset.ttLive,extra={id:b.dataset.id};
+    if(name==="swap")extra.direction=b.dataset.dir;
+    if(b.dataset.min)extra.minutes=Number(b.dataset.min);
+    if(name==="startNow"){const it=d.items.find(x=>x.id===b.dataset.id);
+      if(!(await askConfirm({title:"Jetzt starten",text:`„${it?.title||"Programmpunkt"}“ beginnt jetzt. Alle folgenden Punkte rücken um dieselbe Zeit; die manuelle Steuerung endet.`,confirmLabel:"JETZT STARTEN",cancelLabel:"ABBRECHEN"})))return;}
+    act(name,extra);}));
+  const act=async(action,extra={})=>{try{await ttPost("/api/timetable/action",{action,...extra});renderTimetable();}catch(e){showToast(e.message,"error");}};
   $("ttPrev")?.addEventListener("click",()=>act("prev"));$("ttNext")?.addEventListener("click",()=>act("next"));$("ttAuto")?.addEventListener("click",()=>act("auto"));
   $("ttDelaySet")?.addEventListener("click",()=>act("delay",{minutes:Number($("ttDelay").value)||0}));
   root.querySelectorAll("[data-tt-set]").forEach(b=>b.addEventListener("click",()=>act("set",{id:b.dataset.ttSet})));
-  const bindDel=()=>root.querySelectorAll("[data-tt-del]").forEach(b=>{b.onclick=()=>b.closest("tr").remove();});bindDel();
+  const bindDel=()=>root.querySelectorAll("[data-tt-del]").forEach(b=>{b.onclick=()=>{const tr=b.closest("tr"),nx=tr.nextElementSibling;if(nx?.classList.contains("tt-live"))nx.remove();tr.remove();markDirty();};});bindDel();
   // 9.33.3: Uhrzeit als Textfeld („1235“, „12.35“, „9“ → 12:35 / 09:00). Die Uhrzeitfelder in Safari zeigten graue Scheinwerte,
   // die nicht eingetragen waren. Neue Zeile: Datum der letzten Zeile, Beginn = deren Ende (sonst deren Beginn).
   const normTime=v=>{const t=String(v||"").trim().replace(/[.,h ]/g,":");if(!t)return "";let h,m;
     if(/^\d{1,2}:\d{1,2}$/.test(t))[h,m]=t.split(":").map(Number);else if(/^\d{1,4}$/.test(t)){if(t.length<=2){h=Number(t);m=0;}else{h=Number(t.slice(0,t.length-2));m=Number(t.slice(-2));}}else return null;
     if(h>23||m>59)return null;return `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}`;};
   const bindTimes=()=>root.querySelectorAll(".tt-time").forEach(el=>{el.onblur=()=>{const n=normTime(el.value);if(n===null){el.classList.add("invalid");}else{el.classList.remove("invalid");el.value=n;}};});bindTimes();
-  $("ttAdd")?.addEventListener("click",()=>{const rows=[...root.querySelectorAll("#ttRows tr")],prev=rows[rows.length-1],g=k=>prev?.querySelector(`[data-tt="${k}"]`)?.value||"";
+  $("ttAdd")?.addEventListener("click",()=>{const rows=[...root.querySelectorAll("#ttRows tr.tt-item")],prev=rows[rows.length-1],g=k=>prev?.querySelector(`[data-tt="${k}"]`)?.value||"";
     const date=g("date")||todayBerlin(),time=normTime(g("endtime"))||normTime(g("time"))||"";
-    $("ttRows").insertAdjacentHTML("beforeend",itemRow({date,time}));bindDel();bindTimes();
-    const last=$("ttRows").lastElementChild;(time?last?.querySelector('[data-tt="title"]'):last?.querySelector('[data-tt="time"]'))?.focus();});
+    $("ttRows").insertAdjacentHTML("beforeend",itemRow({date,time}));bindDel();bindTimes();markDirty();
+    const last=[...root.querySelectorAll("#ttRows tr.tt-item")].pop();(time?last?.querySelector('[data-tt="title"]'):last?.querySelector('[data-tt="time"]'))?.focus();});
   $("ttSave")?.addEventListener("click",async()=>{
     const nextDay=d=>{const t=new Date(`${d}T12:00:00Z`);t.setUTCDate(t.getUTCDate()+1);return t.toISOString().slice(0,10);};
-    const bad=[...root.querySelectorAll("#ttRows tr")].findIndex(tr=>[...tr.querySelectorAll(".tt-time")].some(el=>normTime(el.value)===null));
+    const bad=[...root.querySelectorAll("#ttRows tr.tt-item")].findIndex(tr=>[...tr.querySelectorAll(".tt-time")].some(el=>normTime(el.value)===null));
     if(bad>=0){showToast(`Punkt ${bad+1}: Uhrzeit bitte als hh:mm eingeben (z. B. 12:35).`,"error");return;}
-    const items=[...root.querySelectorAll("#ttRows tr")].map(tr=>{const g=k=>tr.querySelector(`[data-tt="${k}"]`);const date=g("date").value,time=normTime(g("time").value)||"",et=normTime(g("endtime").value)||"";
+    const items=[...root.querySelectorAll("#ttRows tr.tt-item")].map(tr=>{const g=k=>tr.querySelector(`[data-tt="${k}"]`);const date=g("date").value,time=normTime(g("time").value)||"",et=normTime(g("endtime").value)||"";
       const start=date||time?`${date}T${time}`:"",end=date&&time&&et?`${et<=time?nextDay(date):date}T${et}`:"";
       return {id:g("id").value,start,end,title:g("title").value,subtitle:g("subtitle").value,hidden:g("hidden").checked,blank:!g("title").value.trim()&&!g("subtitle").value.trim()};})
       .filter(x=>!x.blank).map(({blank,...x})=>x); // nur vorausgefülltes Datum = leere Zeile
-    try{await faRequest("/api/timetable/program",{method:"POST",body:JSON.stringify({eventTitle:$("ttEvent").value,items})});showToast("Programm gespeichert.","success");renderTimetable();}catch(e){showToast(e.message,"error");}
+    try{await ttPost("/api/timetable/program",{eventTitle:$("ttEvent").value,items,baseRev:d.programRev||0});showToast("Programm gespeichert.","success");ttDirty=false;renderTimetable();}
+    catch(e){if(e.conflict)showConflict(e.message);else showToast(e.message,"error");}
   });
   const collectWidgets=()=>[...root.querySelectorAll(".tt-widget")].map(card=>{
     const w={id:card.dataset.twId,show:{},style:{}};
@@ -7011,7 +7040,8 @@ async function renderTimetable(){
   // Art gewechselt → neu zeichnen, damit die passenden Felder erscheinen (vorher speichern)
   root.querySelectorAll('[data-tw="kind"]').forEach(s=>s.addEventListener("change",()=>saveW(collectWidgets(),"Art geändert.")));
   stopTimetableRefresh();
-  if(activeNavTab==="timetable")ttRefreshTimer=setInterval(()=>{if(activeNavTab!=="timetable"){stopTimetableRefresh();return;}const a=document.activeElement;if(a&&root.contains(a)&&["INPUT","SELECT","TEXTAREA"].includes(a.tagName))return;renderTimetable();},30000);
+  // 9.34.0: alle 15 s neu laden (Änderungen anderer, z. B. Mods), nie bei offenen Eingaben oder ungespeicherten Änderungen.
+  if(activeNavTab==="timetable")ttRefreshTimer=setInterval(()=>{if(activeNavTab!=="timetable"){stopTimetableRefresh();return;}if(ttDirty)return;const a=document.activeElement;if(a&&root.contains(a)&&["INPUT","SELECT","TEXTAREA"].includes(a.tagName))return;if($("confirmModal")&&!$("confirmModal").classList.contains("hidden"))return;renderTimetable();},15000);
 }
 // 9.32.0: Abspann (Live-Zentrale). Sammlung des laufenden Streams, Einstellungen, Vorschau.
 async function renderCredits(){

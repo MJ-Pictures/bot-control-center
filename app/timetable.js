@@ -2,6 +2,7 @@
 // 9.33.0 · Programm (Timetable) für Events: Programmpunkte mit Startzeit (Europe/Berlin), optional Ende und Untertitel/Gast.
 // Was läuft und was als Nächstes kommt, ergibt sich automatisch aus der Uhrzeit; per Knopf lässt es sich vor- oder
 // zurückschalten (manuelle Steuerung), eine Verspätung verschiebt alle noch kommenden Punkte.
+// 9.34.0: Live-Anpassung im laufenden Event (tauschen, ab hier verschieben, verlängern/kürzen, jetzt starten) mit Konfliktschutz.
 // Anzeigen („Quellen“): beliebig viele, je Quelle eigene Einstellungen – „board“ (Timetable für den Pausenscreen) oder
 // „corner“ (kleine Ecke in den Szenen: Als Nächstes / Jetzt / Countdown / Untertitel). OBS: /timetable/overlay?w=<id>.
 const fs = require("fs");
@@ -24,6 +25,17 @@ function berlinLocalToUtc(local) {
   };
   let utc = naive - offsetAt(naive); utc = naive - offsetAt(utc);
   return new Date(utc).toISOString();
+}
+
+// 9.34.0: UTC-Zeitpunkt → Berliner Ortszeit „YYYY-MM-DDTHH:MM“ (minutengenau) und Verschieben einer Ortszeit um Minuten.
+function utcToBerlinLocal(ms) {
+  const d = new Date(Math.floor(Number(ms) / 60000) * 60000);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d).replace(" ", "T");
+}
+function shiftLocal(local, minutes) {
+  const utc = berlinLocalToUtc(local);
+  return utc ? utcToBerlinLocal(Date.parse(utc) + Math.round(Number(minutes) || 0) * 60000) : null;
 }
 
 // Reine Berechnung (auch im Overlay nachgebaut): items sortiert, jeweils {startMs,endMs|null}.
@@ -75,14 +87,15 @@ function createTimetable({ file, storage = null, storageKey = "timetable", audit
     };
   }
   const defaultWidgets = () => [normalizeWidget({ id: "board", kind: "board", name: "Pausenscreen" }), normalizeWidget({ id: "next", kind: "corner", name: "Ecke oben rechts", position: "top-right" })];
-  const defaults = () => ({ schema: 1, eventTitle: "", items: [], delayMinutes: 0, delayFrom: null, manualIndex: null, widgets: defaultWidgets(), updatedAt: nowIso() });
+  const defaults = () => ({ schema: 1, eventTitle: "", items: [], delayMinutes: 0, delayFrom: null, manualIndex: null, widgets: defaultWidgets(), programRev: 0, programBy: "", programAt: null, updatedAt: nowIso() });
   function normalize(s) {
     s = s && typeof s === "object" ? s : {};
     const items = (Array.isArray(s.items) ? s.items : []).map(normalizeItem).filter(Boolean).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 200);
     const widgets = (Array.isArray(s.widgets) && s.widgets.length ? s.widgets : defaultWidgets()).map(normalizeWidget).slice(0, 20);
     const ids = new Set(); for (const w of widgets) { while (ids.has(w.id)) w.id = newId("tw"); ids.add(w.id); }
     const mi = Number.isInteger(s.manualIndex) && s.manualIndex >= 0 && s.manualIndex < items.length ? s.manualIndex : null;
-    return { schema: 1, eventTitle: text(s.eventTitle, 80), items, delayMinutes: clampInt(s.delayMinutes, -240, 600, 0), delayFrom: s.delayFrom && !Number.isNaN(Date.parse(s.delayFrom)) ? s.delayFrom : null, manualIndex: mi, widgets, updatedAt: s.updatedAt || nowIso() };
+    return { schema: 1, eventTitle: text(s.eventTitle, 80), items, delayMinutes: clampInt(s.delayMinutes, -240, 600, 0), delayFrom: s.delayFrom && !Number.isNaN(Date.parse(s.delayFrom)) ? s.delayFrom : null, manualIndex: mi, widgets,
+      programRev: clampInt(s.programRev, 0, Number.MAX_SAFE_INTEGER, 0), programBy: text(s.programBy, 60), programAt: s.programAt && !Number.isNaN(Date.parse(s.programAt)) ? s.programAt : null, updatedAt: s.updatedAt || nowIso() };
   }
   const read = () => {
     try {
@@ -127,7 +140,11 @@ function createTimetable({ file, storage = null, storageKey = "timetable", audit
   const getAdminState = () => adminStateFrom(read());
   const getPublicState = (widgetId) => publicStateFrom(read(), widgetId);
 
+  // 9.34.0: Zwei Bearbeiter gleichzeitig – wer mit einem veralteten Stand speichert, bekommt einen Hinweis statt die Änderungen des anderen zu überschreiben.
+  const bumpRev = (s, actor) => { s.programRev = (s.programRev || 0) + 1; s.programBy = text(actor, 60); s.programAt = nowIso(); };
+  const conflictError = (s) => { const e = new Error(`Das Programm wurde inzwischen von ${s.programBy || "jemand anderem"} geändert. Bitte neu laden – deine ungespeicherten Änderungen gehen dabei verloren.`); e.conflict = true; e.status = 409; return e; };
   const saveProgram = (body, actor) => transact(async (s) => {
+    if (body && body.baseRev != null && Number(body.baseRev) !== (s.programRev || 0)) throw conflictError(s);
     // 9.33.2: komplett leere Zeilen ignorieren; Fehler nennen Zeile und fehlendes Feld.
     const raw = (Array.isArray(body?.items) ? body.items : []).filter(x => x && (String(x.start || "").trim() || String(x.title || "").trim() || String(x.subtitle || "").trim()));
     const items = raw.map((x, i) => {
@@ -143,6 +160,7 @@ function createTimetable({ file, storage = null, storageKey = "timetable", audit
     s.items = items.sort((a, b) => a.start.localeCompare(b.start)).slice(0, 200);
     s.eventTitle = text(body?.eventTitle ?? s.eventTitle, 80);
     s.manualIndex = keepManual ? (i => (i >= 0 ? i : null))(s.items.findIndex(x => x.id === keepManual)) : null;
+    bumpRev(s, actor);
     audit(actor, "timetable.program", { section: "timetable", items: s.items.length });
     return adminStateFrom(s);
   });
@@ -153,6 +171,57 @@ function createTimetable({ file, storage = null, storageKey = "timetable", audit
     audit(actor, "timetable.widgets", { section: "timetable", widgets: s.widgets.length });
     return adminStateFrom(s);
   });
+  // 9.34.0: Programm im laufenden Event anpassen. Gerechnet wird in tatsächlichen Zeitpunkten (inklusive laufender Verspätung),
+  // gespeichert wird wieder als Ortszeit. Nicht genannte Punkte bleiben unverändert.
+  const LIVE_ACTIONS = ["swap", "shift", "extend", "startNow"];
+  function liveEdit(s, name, body, nowMs) {
+    const keepManual = s.manualIndex != null ? s.items[s.manualIndex]?.id : null;
+    const sorted = s.items.slice().sort((a, b) => a.start.localeCompare(b.start));
+    const idx = sorted.findIndex(x => x.id === String(body?.id || ""));
+    if (idx < 0) throw new Error("Programmpunkt nicht gefunden. Bitte neu laden.");
+    const shiftMs = s.delayMinutes * 60000, from = Date.parse(s.delayFrom || 0) || 0;
+    const ms = (local) => Date.parse(berlinLocalToUtc(local));
+    const eff = (x) => { const st = ms(x.start); return st + (shiftMs && st >= from ? shiftMs : 0); };
+    const effEnd = (x) => (x.end ? ms(x.end) + (shiftMs && ms(x.start) >= from ? shiftMs : 0) : null);
+    // Zielzeitpunkt (tatsächlich) → gespeicherte Ortszeit; Ende behält seine Dauer.
+    const place = (x, targetMs) => {
+      const dur = x.end ? ms(x.end) - ms(x.start) : null;
+      let stored = targetMs - (shiftMs || 0);
+      if (!shiftMs || stored < from) stored = targetMs;
+      x.start = utcToBerlinLocal(stored);
+      if (dur != null) x.end = utcToBerlinLocal(stored + dur);
+    };
+    const moveBy = (list, deltaMs) => { if (deltaMs) for (const x of list) place(x, eff(x) + deltaMs); };
+    const minutes = Math.max(-600, Math.min(600, Math.round(Number(body?.minutes) || 0)));
+    const item = sorted[idx], after = sorted.slice(idx + 1);
+    if (name === "swap") {
+      const up = body?.direction === "up", ai = up ? idx - 1 : idx, bi = ai + 1;
+      if (ai < 0 || bi >= sorted.length) throw new Error(up ? "Der Punkt steht schon ganz oben." : "Der Punkt steht schon ganz unten.");
+      const A = sorted[ai], B = sorted[bi], next = sorted[bi + 1];
+      const aStart = eff(A), bStart = eff(B), aEnd = effEnd(A), bEnd = effEnd(B);
+      const durA = aEnd != null ? aEnd - aStart : bStart - aStart;
+      const durB = bEnd != null ? bEnd - bStart : next ? eff(next) - bStart : durA;
+      const pause = aEnd != null ? Math.max(0, bStart - aEnd) : 0;
+      place(B, aStart); place(A, aStart + durB + pause);
+    } else if (name === "shift") {
+      if (!minutes) throw new Error("Bitte eine Minutenzahl angeben.");
+      moveBy([item, ...after], minutes * 60000);
+    } else if (name === "extend") {
+      if (!minutes) throw new Error("Bitte eine Minutenzahl angeben.");
+      let delta = minutes * 60000;
+      if (item.end) {
+        const st = ms(item.start), en = ms(item.end), newEnd = Math.max(st + 60000, en + delta);
+        delta = newEnd - en; item.end = utcToBerlinLocal(newEnd);
+      }
+      moveBy(after, delta);
+    } else if (name === "startNow") {
+      const target = Math.floor(nowMs / 60000) * 60000;
+      moveBy([item, ...after], target - eff(item));
+      s.manualIndex = null;
+    }
+    s.items = sorted.sort((a, b) => a.start.localeCompare(b.start));
+    if (name !== "startNow") s.manualIndex = keepManual ? (i => (i >= 0 ? i : null))(s.items.findIndex(x => x.id === keepManual)) : null;
+  }
   const action = (name, body, actor) => transact(async (s) => {
     const nowMs = Date.now(), vis = s.items.filter(x => !x.hidden);
     const curVisible = () => { const mi = s.manualIndex != null ? vis.findIndex(x => x.id === s.items[s.manualIndex]?.id) : null; return computeNowNext(timeline(s), nowMs, mi != null && mi >= 0 ? mi : null).current; };
@@ -161,9 +230,10 @@ function createTimetable({ file, storage = null, storageKey = "timetable", audit
     else if (name === "prev") { const c = curVisible(); if (c <= 0) throw new Error("Es gibt keinen vorherigen Programmpunkt."); setVisible(c - 1); }
     else if (name === "set") { const i = vis.findIndex(x => x.id === String(body?.id || "")); if (i < 0) throw new Error("Programmpunkt nicht gefunden."); setVisible(i); }
     else if (name === "auto") s.manualIndex = null;
+    else if (LIVE_ACTIONS.includes(name)) { liveEdit(s, name, body, nowMs); bumpRev(s, actor); }
     else if (name === "delay") { const had = !!s.delayMinutes; s.delayMinutes = clampInt(body?.minutes, -240, 600, 0); s.delayFrom = !s.delayMinutes ? null : had && s.delayFrom ? s.delayFrom : nowIso(); }
     else throw new Error("Unbekannte Aktion.");
-    audit(actor, `timetable.${name}`, { section: "timetable", delay: s.delayMinutes, manual: s.manualIndex != null });
+    audit(actor, `timetable.${name}`, { section: "timetable", delay: s.delayMinutes, manual: s.manualIndex != null, ...(LIVE_ACTIONS.includes(name) ? { id: String(body?.id || "").slice(0, 20), minutes: Number(body?.minutes) || 0, direction: body?.direction === "up" ? "up" : body?.direction === "down" ? "down" : undefined } : {}) });
     return adminStateFrom(s);
   });
 
@@ -183,4 +253,4 @@ function createTimetable({ file, storage = null, storageKey = "timetable", audit
   return { getAdminState, getPublicState, saveProgram, saveWidgets, action, addSseClient, broadcast, exportBackup, validateBackup, restoreBackup, readState: read };
 }
 
-module.exports = { createTimetable, computeNowNext, berlinLocalToUtc, KINDS, POSITIONS };
+module.exports = { createTimetable, computeNowNext, berlinLocalToUtc, utcToBerlinLocal, shiftLocal, KINDS, POSITIONS };

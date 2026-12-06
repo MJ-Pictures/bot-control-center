@@ -2516,3 +2516,10 @@ a.btn{display:inline-flex;align-items:center;justify-content:center}
 /* 9.33.3 */
 .tt-table .tt-time{max-width:90px;text-align:center;font-variant-numeric:tabular-nums}
 .tt-table .tt-time.invalid{outline:2px solid #e5534b}
+/* 9.34.0: Live-Zeile unter jedem Programmpunkt */
+.tt-table tr.tt-live td{padding-top:0;border-top:none}
+.tt-live-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:.9em}
+.tt-live-actions button{padding:4px 10px;min-height:0}
+.tt-live-actions button:disabled{opacity:.45;cursor:not-allowed}
+.tt-live-sep{opacity:.5}
+#ttDirtyHint{color:#e0a400;font-weight:600}
