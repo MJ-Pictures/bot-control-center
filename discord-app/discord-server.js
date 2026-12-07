@@ -1914,8 +1914,10 @@ async function sendDiscordLogEvent(eventKey,data={},options={}){
   if(!options.force&&(!discordLogConfig.enabled||!event.enabled))return {sent:false,reason:"disabled"};
   const channelId=event.channelId||discordLogConfig.defaultChannelId||IDS.channels.log;
   if(!channelId)return {sent:false,reason:"no_channel"};
-  const payload={timestamp:now(),...data};
-  const text=renderDiscordLogTemplate(event.template,payload)+(options.append||"");
+  // 9.34.1: Mehrere Datensätze (Sammelmeldung) → eine Nachricht, je Datensatz eine Zeile.
+  const rows=Array.isArray(data)?data:[data],payload={timestamp:now(),...(rows[0]||{})};
+  const more=rows.slice(1).map(d=>renderDiscordLogTemplate(event.template,{timestamp:now(),...d})).filter(x=>String(x).trim()).map(x=>"\n"+x).join("");
+  const text=renderDiscordLogTemplate(event.template,payload)+(options.append||"")+more;
   if(!text.trim())return {sent:false,reason:"empty"};
   try{
     const msg=await sendChannelMessage(channelId,text,null);
@@ -2278,6 +2280,33 @@ function recordChannelTimeEvent(type,profile,extra={}){
 async function channelTimeLog(eventKey,data){
   await sendDiscordLogEvent(eventKey,data);
 }
+// 9.34.1: Wechsel aus demselben Durchlauf (gleiche Minute, gleiche Quelle) als Sammelmeldung: Kanäle mit gleichen
+// Rollen in einer Zeile, abweichende Rollen in einer weiteren Zeile derselben Nachricht. Ein einzelner Wechsel bleibt wie bisher.
+function groupChannelTimeLogs(batch){
+  const out=[];
+  for(const kind of ["closed","opened"]){
+    const groups=new Map();
+    for(const e of batch.filter(x=>x.kind===kind)){
+      const key=`${e.source}|${kind==="closed"?e.roles:""}`;
+      if(!groups.has(key))groups.set(key,{source:e.source,roles:e.roles,channels:[]});
+      groups.get(key).channels.push(e);
+    }
+    if(!groups.size)continue;
+    out.push({eventKey:`channel-times.${kind}`,data:[...groups.values()].map(g=>({
+      channel:g.channels.map(c=>c.channel).join(", "),
+      channelMention:g.channels.map(c=>c.channelMention).join(", "),
+      ...(kind==="closed"?{roles:g.roles}:{}),source:g.source,count:g.channels.length
+    }))});
+  }
+  return out;
+}
+async function flushChannelTimeLogs(batch){
+  if(!batch?.length)return;
+  for(const m of groupChannelTimeLogs(batch)){
+    try{await sendDiscordLogEvent(m.eventKey,m.data.length===1?m.data[0]:m.data);}catch(err){warn("⚠️ Kanalzeiten-Log:",err.message);}
+  }
+  batch.length=0;
+}
 function snapshotOverwrite(channel,roleId){
   const o=(channel?.permission_overwrites||[]).find(x=>x.id===roleId&&Number(x.type)===0);
   return o?{exists:true,allow:String(o.allow||"0"),deny:String(o.deny||"0"),type:0}:{exists:false,allow:"0",deny:"0",type:0};
@@ -2295,7 +2324,7 @@ async function restoreRoleOverwrite(channelId,roleId,snapshot){
   if(snapshot?.exists)await putRoleOverwrite(channelId,roleId,snapshot.allow,snapshot.deny);
   else await discordApi(`/channels/${channelId}/permissions/${roleId}`,"DELETE");
 }
-async function closeChannelTimeProfile(profile,{source="automatic",announce=true}={}){
+async function closeChannelTimeProfile(profile,{source="automatic",announce=true,logBatch=null}={}){
   if(channelTimesState.active[profile.id])return {changed:false,status:"already_closed"};
   let channel=channelById(profile.channelId);
   if(!channel){await verifyGuildConfiguration();channel=channelById(profile.channelId);}
@@ -2327,10 +2356,11 @@ async function closeChannelTimeProfile(profile,{source="automatic",announce=true
   await verifyGuildConfiguration();
   if(announce&&profile.announceClose&&profile.closeMessage)await sendChannelMessage(channel.id,renderChannelTimeMessage(profile.closeMessage,profile,channel));
   recordChannelTimeEvent("closed",profile,{source,roles:roles.map(x=>x.name)});
-  await channelTimeLog("channel-times.closed",{channel:channel.name,channelMention:`<#${channel.id}>`,roles:roles.map(x=>x.name).join(", "),source});
+  const logData={channel:channel.name,channelMention:`<#${channel.id}>`,roles:roles.map(x=>x.name).join(", "),source};
+  if(Array.isArray(logBatch))logBatch.push({kind:"closed",...logData});else await channelTimeLog("channel-times.closed",logData);
   return {changed:true,status:"closed"};
 }
-async function openChannelTimeProfile(profile,{source="automatic",announce=true}={}){
+async function openChannelTimeProfile(profile,{source="automatic",announce=true,logBatch=null}={}){
   const active=channelTimesState.active[profile.id];
   if(!active)return {changed:false,status:"already_open"};
   let channel=channelById(active.channelId||profile.channelId);
@@ -2344,7 +2374,8 @@ async function openChannelTimeProfile(profile,{source="automatic",announce=true}
   await verifyGuildConfiguration();
   if(announce&&profile.announceOpen&&profile.openMessage)await sendChannelMessage(channel.id,renderChannelTimeMessage(profile.openMessage,profile,channel));
   recordChannelTimeEvent("opened",profile,{source});
-  await channelTimeLog("channel-times.opened",{channel:channel.name,channelMention:`<#${channel.id}>`,source});
+  const logData={channel:channel.name,channelMention:`<#${channel.id}>`,source};
+  if(Array.isArray(logBatch))logBatch.push({kind:"opened",...logData});else await channelTimeLog("channel-times.opened",logData);
   return {changed:true,status:"open"};
 }
 async function enforceActiveChannelTimeProfile(profile){
@@ -2404,33 +2435,34 @@ async function reconcileChannelTimes({source="scheduler",announce=true}={}){
   // 9.33.1: Während der Wartungsmodus umgeschaltet wird, startet der Zeitplan keine eigene Runde (außer dem Abgleich am Wartungsende).
   if(maintenanceChanging&&source!=="maintenance-end")return {ok:true,status:"maintenance_changing"};
   channelTimesRunning=true;channelTimesState.lastRunAt=now();channelTimesState.lastError=null;saveChannelTimesState();
-  const results=[];
+  const results=[],logBatch=[]; // 9.34.1: Logmeldungen dieses Durchlaufs sammeln
+
   try{
     if(!channelTimesConfig.enabled){
       // If the global switch is turned off, restore anything the scheduler currently owns.
       for(const [id] of Object.entries(channelTimesState.active||{})){
         const profile=channelTimesConfig.profiles.find(x=>x.id===id)||{id,channelId:channelTimesState.active[id]?.channelId,announceOpen:false,openMessage:"",roles:{}};
-        try{results.push({id,...await openChannelTimeProfile(profile,{source:"system-disabled",announce:false})});}
+        try{results.push({id,...await openChannelTimeProfile(profile,{source:"system-disabled",announce:false,logBatch})});}
         catch(err){results.push({id,error:err.message});}
       }
       return {ok:true,results};
     }
     for(const profile of channelTimesConfig.profiles){
       if(!profile.enabled){
-        if(channelTimesState.active[profile.id])results.push({id:profile.id,...await openChannelTimeProfile(profile,{source:"profile-disabled",announce:false})});
+        if(channelTimesState.active[profile.id])results.push({id:profile.id,...await openChannelTimeProfile(profile,{source:"profile-disabled",announce:false,logBatch})});
         continue;
       }
       await maybeSendChannelTimeWarning(profile,{source});
       const shouldClose=channelTimeDesiredClosed(profile,new Date()),isClosed=!!channelTimesState.active[profile.id];
-      if(shouldClose&&!isClosed)results.push({id:profile.id,...await closeChannelTimeProfile(profile,{source,announce})});
-      else if(!shouldClose&&isClosed)results.push({id:profile.id,...await openChannelTimeProfile(profile,{source,announce})});
+      if(shouldClose&&!isClosed)results.push({id:profile.id,...await closeChannelTimeProfile(profile,{source,announce,logBatch})});
+      else if(!shouldClose&&isClosed)results.push({id:profile.id,...await openChannelTimeProfile(profile,{source,announce,logBatch})});
       else if(shouldClose&&isClosed){await enforceActiveChannelTimeProfile(profile);results.push({id:profile.id,changed:false,status:"closed"});}
       else results.push({id:profile.id,changed:false,status:"open"});
     }
     saveChannelTimesState();return {ok:true,results};
   }catch(err){
     channelTimesState.lastError=err.message;saveChannelTimesState();throw err;
-  }finally{channelTimesRunning=false;}
+  }finally{channelTimesRunning=false;await flushChannelTimeLogs(logBatch);} // auch bei Fehler: bereits erfolgte Wechsel melden
 }
 function scheduleChannelTimes(){
   if(channelTimesTimer){clearTimeout(channelTimesTimer);channelTimesTimer=null;}

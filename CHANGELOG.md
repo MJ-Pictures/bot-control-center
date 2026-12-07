@@ -2,6 +2,15 @@
 
 Dieses Dokument wird aus `public/changelog.json` erzeugt, dem Protokoll, das auch die Oberfläche anzeigt. Die neueste Version steht oben.
 
+## 9.34.1 – 2026-12-07
+
+**Kanalzeiten: Sammelmeldung im Log**
+
+- Schließen oder öffnen mehrere Kanäle zur selben Zeit (z. B. Nachtruhe um 23:30, Guten Morgen um 8:00), schickt der Bot dafür nur noch eine Nachricht in den Log-Kanal statt einer pro Kanal: „☀️ Kanalzeit: #talk, #memes, #zählen wieder geöffnet.“
+- Kanäle mit denselben gesperrten Rollen stehen in einer Zeile; sind bei einem Kanal andere Rollen gesperrt, bekommt er eine eigene Zeile in derselben Nachricht.
+- Kanäle mit anderen Uhrzeiten, manuelle Aktionen (Jetzt schließen/öffnen) und Fehler werden weiter einzeln gemeldet. Die Nachrichten in den Kanälen selbst (Nachtruhe, Guten Morgen, Vorwarnung) bleiben unverändert.
+- Die Vorlagen unter Discord → Logs gelten weiter; für die Sammelmeldung werden {channel} und {channelMention} zur Liste der Kanäle.
+
 ## 9.34.0 – 2026-12-07
 
 **Programm im laufenden Event anpassen**

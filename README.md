@@ -31,7 +31,7 @@ Jede Funktion lässt sich als Modul unter Administration → Integrationen einze
 - **Moderation:** Spam-Schutz, Link-Filter mit Freigabeliste (Datumsangaben, Zahlen und Versionsnummern zählen nicht als Link), Eskalationsstufen, Sanktionen und Userhistorie.
 - **Meldesystem:** „Nachricht melden“, „User melden“, `/melden` und Melde-Knopf, Bearbeitung durch das Team.
 - **Notfallmodus:** stufenweise Einschränkung des Servers auf Knopfdruck.
-- **Kanalzeiten:** Kanäle nach Zeitplan öffnen und schließen, auch mit Wartungsmodus.
+- **Kanalzeiten:** Kanäle nach Zeitplan öffnen und schließen, auch mit Wartungsmodus. Wechseln mehrere Kanäle zur selben Zeit, meldet das Log sie gesammelt in einer Nachricht.
 - **Levelsystem:** XP für Nachrichten, Ränge als Rollen, tägliche Meldungen, Missionen und Topliste.
 - **Zählspiel:** ein Kanal, in dem reihum hochgezählt wird; der Bot markiert jede Zahl mit ✅ oder ❌. Bei einem Fehler wahlweise Neustart bei 1 oder Weiterzählen, mit Rekord und Verlauf. Während der Nachtruhe des Kanals (Kanalzeiten) pausiert das Spiel.
 - **Ankündigungen:** Live- und Clip-Meldungen von Twitch automatisch in Discord posten, Clips mit Vorschaubild.
