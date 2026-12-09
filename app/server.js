@@ -1095,6 +1095,7 @@ const PUBLIC_API_ROUTES=new Set([
   "/api/timetable/public/stream",
   "/api/chat-map/public/state",
   "/api/chat-map/public/stream",
+  "/api/discord-map/public/state",
   "/api/followathon/public/stream",
   "/api/follower-alert/public/stream",
   "/api/follower-alert/public/state",
@@ -1396,6 +1397,7 @@ function apiCapabilityFor(pathname,method){
   if(p==="/api/discord/members")return"discord.members.view";
   if(p.startsWith("/api/discord/channel-times"))return write?"discord.channel-times.edit":"discord.channel-times.view";
   if(p.startsWith("/api/discord/counting"))return write?"discord.moderation.edit":"discord.moderation.view"; // 9.30.0: Zählspiel wie Minigame
+  if(p.startsWith("/api/discord/member-map"))return write?"discord.moderation.edit":"discord.moderation.view"; // 9.36.0: Mitglieder-Karte
   if(p.startsWith("/api/discord/announcements"))return write?"discord.announcements.edit":"discord.announcements.view";
   if(p.startsWith("/api/discord/moderation")){if(p.endsWith("/test")||p.endsWith("/logs")||p.endsWith("/history"))return"discord.moderation.view";return write?"discord.moderation.edit":"discord.moderation.view";}
   if(p.startsWith("/api/discord/reports"))return write?"discord.reports.edit":"discord.reports.view";
@@ -2956,6 +2958,12 @@ const server = http.createServer(async (req, res) => {
       const allowed=discordControlCenterAllowed(member);
       return json(res,200,{ok:true,allowed,url:allowed&&/^https:\/\//.test(publicBaseUrl())?`${publicBaseUrl()}/auth/discord`:null});
     }
+    // 9.36.0: Öffentliche Adresse für Links des Discord-Bots (Mitglieder-Karte). Nur Docker-Netz, nur mit Dienst-Geheimnis.
+    if(req.url==="/internal/discord/public-base") {
+      if(req.method!=="GET")return json(res,405,{ok:false});
+      if(!internalDiscordAdminAuth(req))return json(res,401,{ok:false});
+      return json(res,200,{ok:true,url:/^https:\/\//.test(publicBaseUrl())?publicBaseUrl():null});
+    }
     // 9.4.0: Modulstand für den Discord-Bot (nur Docker-Netz, nur mit Dienst-Geheimnis).
     if(req.url==="/internal/modules") {
       if(req.method!=="GET")return json(res,405,{ok:false});
@@ -3743,7 +3751,7 @@ const server = http.createServer(async (req, res) => {
         discordChannels:"discord.channels.view",discordRoles:"discord.roles.view",discordMembers:"discord.members.view",
         discordChannelTimes:"discord.channel-times.view",discordWelcome:"discord.onboarding.view",
         discordAnnouncements:"discord.announcements.view",discordLevelsystem:"discord.moderation.view",
-        discordLevelXpRules:"discord.moderation.view",discordCounting:"discord.moderation.view",discordLevelRanks:"discord.moderation.view",discordLevelMissions:"discord.moderation.view",discordLevelStatistics:"discord.moderation.view",
+        discordLevelXpRules:"discord.moderation.view",discordCounting:"discord.moderation.view",discordMemberMap:"discord.moderation.view",discordLevelRanks:"discord.moderation.view",discordLevelMissions:"discord.moderation.view",discordLevelStatistics:"discord.moderation.view",
         discordModeration:"discord.moderation.view",discordModerationLog:"discord.moderation.view",
         discordSanctions:"discord.moderation.view",discordReports:"discord.reports.view",
         discordAccess:"discord.access.view",statistics:["twitch.statistics.view","discord.statistics.view"],activity:["twitch.activity.view","discord.activity.view"],
@@ -5184,6 +5192,44 @@ const server = http.createServer(async (req, res) => {
       try{
         const body=await readBody(req),result=await discordServiceRequest("/channel-times/action",{method:"POST",body:JSON.stringify(body||{})});
         audit(me.login||me.discordUsername||me.name,"discord.channel-times.action",{section:"discord.channel-times",profileId:body?.profileId||null,action:body?.action||null});
+        return json(res,200,result.body||{ok:true});
+      }catch(e){return json(res,Number(e?.status)||400,{ok:false,error:e.message});}
+    }
+
+    // 9.36.0: Mitglieder-Karte. Kartenseite und Daten nur mit gültigem persönlichem Link (Prüfung im Discord-Bot).
+    if (u.pathname === "/discord-map/view" && req.method === "GET") return send(res,200,fs.readFileSync(path.join(PUBLIC_DIR,"discord-map.html")),"text/html; charset=utf-8",{"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow"});
+    if (u.pathname === "/api/discord-map/public/state" && req.method === "GET") {
+      const t=String(u.searchParams.get("t")||"").slice(0,200);
+      if(!/^[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+$/.test(t))return json(res,403,{ok:false,error:"Der Link ist abgelaufen oder ungültig. Bitte in Discord mit /karte einen neuen anfordern."});
+      try{const result=await discordServiceRequest(`/member-map/view?t=${encodeURIComponent(t)}`);return json(res,200,result.body||{ok:false});}
+      catch(e){return json(res,Number(e?.status)===403?403:502,{ok:false,error:Number(e?.status)===403?"Der Link ist abgelaufen oder ungültig. Bitte in Discord mit /karte einen neuen anfordern.":"Die Karte ist gerade nicht erreichbar."});}
+    }
+    if (u.pathname.startsWith("/discord-map/tiles/") && req.method === "GET") {
+      const m=/^\/discord-map\/tiles\/(\d{1,2})\/(\d{1,5})\/(\d{1,5})\.png$/.exec(u.pathname);
+      if(!m)return json(res,404,{error:"Unbekannte Kachel."});
+      const t=await chatMap.getTile(m[1],m[2],m[3],{range:{min:5,max:12}});
+      if(t.status!==200){res.writeHead(t.status,{"Cache-Control":"no-store"});return res.end();}
+      return send(res,200,t.body,t.type,{"Cache-Control":"public, max-age=86400"});
+    }
+    if (u.pathname === "/api/discord/member-map" && req.method === "GET") {
+      const me=requireCapability(req,res,"discord.moderation.view");if(!me)return;
+      try{const result=await discordServiceRequest("/member-map");return json(res,200,result.body||{ok:true});}
+      catch(e){return json(res,Number(e?.status)||502,{ok:false,error:e.message});}
+    }
+    if (u.pathname === "/api/discord/member-map/config" && req.method === "PUT") {
+      const me=requireCapability(req,res,"discord.moderation.edit");if(!me)return;
+      try{
+        const body=await readBody(req),result=await discordServiceRequest("/member-map/config",{method:"PUT",body:JSON.stringify(body||{})});
+        audit(me.login||me.discordUsername||me.name,"discord.member-map.config",{section:"discord.memberMap"});
+        return json(res,200,result.body||{ok:true});
+      }catch(e){return json(res,Number(e?.status)||400,{ok:false,error:e.message});}
+    }
+    if (u.pathname === "/api/discord/member-map/action" && req.method === "POST") {
+      const me=requireCapability(req,res,"discord.moderation.edit");if(!me)return;
+      try{
+        const body=await readBody(req),payload={action:String(body?.action||""),uid:body?.uid?String(body.uid):undefined};
+        const result=await discordServiceRequest("/member-map/action",{method:"POST",body:JSON.stringify(payload),timeoutMs:120000}); // Ortsdaten laden kann dauern
+        audit(me.login||me.discordUsername||me.name,"discord.member-map.action",{section:"discord.memberMap",action:payload.action});
         return json(res,200,result.body||{ok:true});
       }catch(e){return json(res,Number(e?.status)||400,{ok:false,error:e.message});}
     }

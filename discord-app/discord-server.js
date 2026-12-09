@@ -17,6 +17,7 @@ const { createEngine: createLevelEngine, validateRanks: validateRanksForBackup }
 const { DEFAULT_SPAM_PROTECT_CONFIG, normalizeSpamProtectConfig, SpamDetector, renderSpamWarning } = require("./spam-protect");
 const { normalizeMaxAgeHours, checkTikTokLink, decideSocialItem } = require("./social-guard");
 const counting = require("./counting-game"); // 9.30.0: Zählspiel
+const {createMemberMap,DEFAULT_MEMBER_MAP} = require("./member-map"); // 9.36.0: Mitglieder-Karte
 
 const API_BASE = "https://discord.com/api/v10";
 const GATEWAY_FALLBACK = "wss://gateway.discord.gg/?v=10&encoding=json";
@@ -35,7 +36,7 @@ const DATA_DIR = process.env.DISCORD_DATA_DIR || "/data";
 const {createModuleStateClient} = require("/shared/module-state-client");
 const moduleState = createModuleStateClient({
   url: CONTROL_CENTER_URL, secret: INTERNAL_SERVICE_SECRET, file: require("path").join(DATA_DIR, "module-state.json"),
-  log: console, onChange: () => { try { scheduleSocialPoll(); } catch {} }
+  log: console, onChange: () => { try { scheduleSocialPoll(); } catch {} try { syncMemberMapCommand().catch(e => warn("Mitglieder-Karte /karte:", e.message)); } catch {} }
 });
 // 9.12.0: Discord-Server und Rollen, die das Control Center (Profil & Branding) meldet. Umgebungsvariablen haben Vorrang.
 const INSTALLATION_FILE = path.join(DATA_DIR, "installation-discord.json");
@@ -63,6 +64,7 @@ const EMERGENCY_STATE_FILE = path.join(DATA_DIR, "emergency-state.json");
 const INVITE_CONFIG_FILE = path.join(DATA_DIR, "discord-invite-config.json");
 const COUNTING_CONFIG_FILE = path.join(DATA_DIR, "counting-config.json"); // 9.30.0
 const COUNTING_STATE_FILE = path.join(DATA_DIR, "counting-state.json");
+const MEMBER_MAP_FILE = path.join(DATA_DIR, "member-map.json"); // 9.36.0
 const {createDiscordInviteService}=require("/shared/discord-invite-service");
 
 const pgStore = createPgSyncStore({namespace:"discord",service:"discord"});
@@ -87,7 +89,8 @@ const PG_DOCUMENT_FILES = new Map([
   [EMERGENCY_STATE_FILE,"emergency-state"],
   [INVITE_CONFIG_FILE,"discord-invite-config"],
   [COUNTING_CONFIG_FILE,"counting-config"],
-  [COUNTING_STATE_FILE,"counting-state"]
+  [COUNTING_STATE_FILE,"counting-state"],
+  [MEMBER_MAP_FILE,"member-map"]
 ]);
 function pgDocKey(file){return PG_DOCUMENT_FILES.get(file)||null;}
 function legacyFileSha256(file){
@@ -1245,6 +1248,64 @@ function handleCountingRemoval(messageId,kind,content){
     if(notice&&!countingPauseReason())await countingSay(countingConfig.channelId,notice);
   }).catch(e=>warn("Zählspiel:",e.message));
 }
+// 9.36.0: Mitglieder-Karte (Modul „discordMemberMap“). Freiwillig: /karte plz:50968 trägt ein, aktion:Austragen löscht,
+// ohne Angabe gibt es den persönlichen Kartenlink. Logik in ./member-map.js. Austritt vom Server löscht den Eintrag immer.
+const memberMap=createMemberMap({read:()=>readJsonFile(MEMBER_MAP_FILE,DEFAULT_MEMBER_MAP),write:v=>writeJsonFile(MEMBER_MAP_FILE,v),dataDir:DATA_DIR,guildId:()=>IDS.guild,
+  userAgent:"BotControlCenter (Mitglieder-Karte; PLZ-Zwischenspeicher)",log:console});
+const MEMBER_MAP_COMMAND={name:"karte",type:1,description:"Mitglieder-Karte: freiwillig mit Postleitzahl eintragen, ansehen oder austragen",options:[
+  {type:3,name:"plz",description:"Deine Postleitzahl (Deutschland), z. B. 50968 – angezeigt wird nur dein Ort",required:false,min_length:5,max_length:8},
+  {type:3,name:"aktion",description:"Was möchtest du tun?",required:false,choices:[{name:"Karte ansehen",value:"anzeigen"},{name:"Austragen",value:"entfernen"}]}
+]};
+async function syncMemberMapCommand(){
+  if(!process.env.DISCORD_CLIENT_ID||!IDS.guild)return;
+  const base=`/applications/${process.env.DISCORD_CLIENT_ID}/guilds/${IDS.guild}/commands`;
+  const existing=await discordApi(base);
+  const found=(existing||[]).find(x=>x.name===MEMBER_MAP_COMMAND.name&&Number(x.type)===1);
+  if(!moduleState.isOn("discordMemberMap")){if(found)await discordApi(`${base}/${found.id}`,"DELETE");return;}
+  if(!found)await discordApi(base,"POST",MEMBER_MAP_COMMAND);
+  else if(found.description!==MEMBER_MAP_COMMAND.description||JSON.stringify((found.options||[]).map(o=>o.name))!==JSON.stringify(MEMBER_MAP_COMMAND.options.map(o=>o.name)))await discordApi(`${base}/${found.id}`,"PATCH",MEMBER_MAP_COMMAND);
+}
+let memberMapBase={url:null,at:0};
+async function memberMapPublicBase(){
+  if(memberMapBase.url&&now()-memberMapBase.at<10*60*1000)return memberMapBase.url;
+  if(INTERNAL_SERVICE_SECRET.length<32)return null;
+  try{
+    const r=await fetch(`${CONTROL_CENTER_URL}/internal/discord/public-base`,{headers:{"X-BWK-Service-Secret":INTERNAL_SERVICE_SECRET},signal:AbortSignal.timeout(4000)});
+    const j=r.ok?await r.json():null;
+    if(j?.url&&/^https:\/\//.test(j.url)){memberMapBase={url:String(j.url).replace(/\/+$/,""),at:now()};return memberMapBase.url;}
+  }catch(e){warn("Mitglieder-Karte: Adresse des Control Centers nicht abrufbar:",e.message);}
+  return null;
+}
+const memberMapVoluntary="Die Teilnahme ist freiwillig – niemand muss mitmachen. Austragen jederzeit mit `/karte aktion: Austragen`; wer den Server verlässt, wird automatisch gelöscht.";
+async function memberMapLinkLine(userId){
+  const base=await memberMapPublicBase();
+  if(!base)return "🗺️ Der Kartenlink ist gerade nicht verfügbar. Bitte später erneut `/karte` ausführen.";
+  const {token,expiresAt}=memberMap.issueLink(userId);
+  const until=new Date(expiresAt).toLocaleString("de-DE",{timeZone:"Europe/Berlin",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+  return `🗺️ Karte ansehen (nur für dich, gültig bis ${until} Uhr, bitte nicht weitergeben): ${base}/discord-map/view?t=${token}`;
+}
+async function memberMapInteraction(i){
+  if(Number(i?.type)!==2||i.guild_id!==IDS.guild||i.data?.name!=="karte")return false;
+  if(!moduleState.isOn("discordMemberMap")){await interactionRespond(i,4,{flags:64,content:"⏸️ Die Mitglieder-Karte ist derzeit deaktiviert."});return true;}
+  const userId=String(i.member?.user?.id||"");
+  if(!/^\d{15,22}$/.test(userId)){await interactionRespond(i,4,{flags:64,content:"🔒 Discord-Identität konnte nicht bestätigt werden."});return true;}
+  await interactionRespond(i,5,{flags:64}); // Ortsdaten können beim ersten Mal etwas dauern
+  const plz=String(addOption(i,"plz")||"").trim(),action=String(addOption(i,"aktion")||"");
+  let content;
+  try{
+    if(action==="entfernen"){
+      content=memberMap.remove(userId)?"🗑️ Du wurdest von der Mitglieder-Karte entfernt. Name, Profilbild und Ort sind gelöscht.":"ℹ️ Du warst nicht auf der Mitglieder-Karte eingetragen.";
+    }else if(plz){
+      const r=await memberMap.enter(i.member,plz);
+      content=r.ok?`📍 Du bist auf der Mitglieder-Karte ${r.updated?"umgezogen nach":"eingetragen:"} **${r.place}**.\nSichtbar für Mitglieder mit Kartenlink: dein Discord-Name, dein Profilbild und dein Ort – nicht deine Postleitzahl.\n${memberMapVoluntary}\n${await memberMapLinkLine(userId)}`:`⚠️ ${r.error}`;
+    }else{
+      content=`${memberMap.has(userId)?"📍 Du bist auf der Mitglieder-Karte eingetragen.":"ℹ️ Du bist nicht eingetragen. Wenn du möchtest: `/karte plz: 50968` (mit deiner Postleitzahl)."}\n${memberMapVoluntary}\n${await memberMapLinkLine(userId)}`;
+    }
+  }catch(e){warn("Mitglieder-Karte:",e.message);content="⚠️ Das hat gerade nicht geklappt. Bitte später erneut versuchen.";}
+  await editInteractionOriginal(i,{content:content.slice(0,1900)}).catch(e=>warn("Mitglieder-Karte Antwort:",e.message));
+  return true;
+}
+
 function countingView(){
   const profile=countingProfileForChannel(),ch=countingConfig.channelId?channelById(countingConfig.channelId):null;
   return {ok:true,config:countingConfig,state:countingState,paused:countingPauseReason(),
@@ -3846,7 +3907,7 @@ async function connectGateway(){
   log("🔌 Discord Gateway verbindet ..."); ws=new WebSocket(gatewayUrl);
   ws.addEventListener("open",()=>{state.gateway.connected=true;state.gateway.lastError=null;});
   ws.addEventListener("message",async(event)=>{try{const payload=JSON.parse(event.data);state.gateway.lastEventAt=now();if(payload.s!==null&&payload.s!==undefined)state.gateway.sequence=payload.s;switch(payload.op){case 10:{const interval=Number(payload.d?.heartbeat_interval||45000);heartbeatAcked=true;startHeartbeat(interval);identify();break;}case 11:heartbeatAcked=true;break;case 1:heartbeatAcked=true;sendGateway({op:1,d:state.gateway.sequence});break;case 7:warn("⚠️ Discord fordert Reconnect an.");try{ws.close(4000,"server requested reconnect");}catch{}break;case 9:warn("⚠️ Discord Session invalid. Neuidentifizierung folgt.");state.gateway.sessionId=null;state.gateway.ready=false;setTimeout(identify,payload.d?1000:5000);break;case 0:
-    if(payload.t==="READY"){state.gateway.ready=true;state.gateway.reconnects=0;state.gateway.sessionId=payload.d?.session_id||null;state.gateway.resumeGatewayUrl=payload.d?.resume_gateway_url||null;state.bot={id:payload.d?.user?.id||null,username:payload.d?.user?.username||null,discriminator:payload.d?.user?.discriminator||null};log(`✅ Discord Bot angemeldet: ${state.bot.username} (${state.bot.id})`);await verifyGuildConfiguration();await repairLegacyVerificationRace();await ensureReportCommands();ensureAdminCommand().catch(e=>warn("Admin-Command:",e.message));ensureWordAddCommand().catch(e=>warn("Wortfilter-Command:",e.message));ensureLevelCommands().catch(e=>warn("Level-Commands:",e.message));levelPeriodicTop().catch(e=>warn("Minigame Topliste beim Start:",e.message));scheduleSocialPoll();scheduleInstagramRefreshCheck();
+    if(payload.t==="READY"){state.gateway.ready=true;state.gateway.reconnects=0;state.gateway.sessionId=payload.d?.session_id||null;state.gateway.resumeGatewayUrl=payload.d?.resume_gateway_url||null;state.bot={id:payload.d?.user?.id||null,username:payload.d?.user?.username||null,discriminator:payload.d?.user?.discriminator||null};log(`✅ Discord Bot angemeldet: ${state.bot.username} (${state.bot.id})`);await verifyGuildConfiguration();await repairLegacyVerificationRace();await ensureReportCommands();ensureAdminCommand().catch(e=>warn("Admin-Command:",e.message));ensureWordAddCommand().catch(e=>warn("Wortfilter-Command:",e.message));syncMemberMapCommand().catch(e=>warn("Mitglieder-Karte /karte:",e.message));ensureLevelCommands().catch(e=>warn("Level-Commands:",e.message));levelPeriodicTop().catch(e=>warn("Minigame Topliste beim Start:",e.message));scheduleSocialPoll();scheduleInstagramRefreshCheck();
 moduleState.start(); // 9.4.0: Modulstand laden und abgleichen (alle 60 s)
 setTimeout(()=>checkInstagramRefreshDue().catch(()=>{}),3000);
 setTimeout(()=>pollSocialAll().catch(err=>warn("⚠️ Initialer Social-Poll fehlgeschlagen:",err.message)),5000);
@@ -3857,10 +3918,10 @@ setTimeout(()=>{if(!moduleState.isOn("discordChannelTimes"))return; // 9.9.0
 (channelTimesState.maintenance?.active?reconcileMaintenance():reconcileChannelTimes({source:"startup",announce:false})).catch(async err=>{warn("⚠️ Kanal-Zeitsteuerung beim Start:",err.message);await channelTimeLog("channel-times.error",{error:err.message,source:"startup"});});
 if(channelTimesState.maintenance?.unlockPending)sendPendingUnlockMessage().catch(err=>warn("⚠️ Freigabe-Meldung beim Start:",err.message));},8000); // 9.31.4
 setTimeout(()=>sendDiscordLogEvent("system.bot_ready",{}).catch(()=>{}),10000);}
-    else if(payload.t==="INTERACTION_CREATE") {if(!await wordAddInteraction(payload.d)&&!await adminInteraction(payload.d)&&!await levelInteraction(payload.d))await handleReportInteraction(payload.d);}
+    else if(payload.t==="INTERACTION_CREATE") {if(!await memberMapInteraction(payload.d)&&!await wordAddInteraction(payload.d)&&!await adminInteraction(payload.d)&&!await levelInteraction(payload.d))await handleReportInteraction(payload.d);}
     else if(payload.t==="GUILD_MEMBER_ADD"&&payload.d?.guild_id===IDS.guild) await trackMemberAdd(payload.d);
-    else if(payload.t==="GUILD_MEMBER_UPDATE"&&payload.d?.guild_id===IDS.guild) await trackMemberUpdate(payload.d);
-    else if(payload.t==="GUILD_MEMBER_REMOVE"&&payload.d?.guild_id===IDS.guild) trackMemberRemove(payload.d);
+    else if(payload.t==="GUILD_MEMBER_UPDATE"&&payload.d?.guild_id===IDS.guild) {try{memberMap.updateMember(payload.d);}catch(e){warn("Mitglieder-Karte:",e.message);}await trackMemberUpdate(payload.d);}
+    else if(payload.t==="GUILD_MEMBER_REMOVE"&&payload.d?.guild_id===IDS.guild) {try{if(payload.d?.user?.id)memberMap.remove(payload.d.user.id);}catch(e){warn("Mitglieder-Karte:",e.message);}trackMemberRemove(payload.d);} // 9.36.0: Austritt löscht Karteneintrag
     else if(payload.t==="MESSAGE_REACTION_ADD") await verifyReaction(payload.d);
     else if(payload.t==="AUTO_MODERATION_ACTION_EXECUTION") await handleNativeAutoModExecution(payload.d);
     else if(payload.t==="MESSAGE_CREATE") {recordDiscordArrival();discordPerformance.pendingMessages++;discordPerformance.peakPendingMessages=Math.max(discordPerformance.peakPendingMessages,discordPerformance.pendingMessages);const receivedAt=Date.now();const countingRelease=queueCountingMessage(payload.d);setTimeout(async()=>{try{await moderateMessage(payload.d);if(!wasRecentlyModerated(payload.d?.id)){const earned=measuredLevelOperation(()=>levelModuleOn()?levelEngine.award(payload.d):{awarded:0});if(earned.awarded&&earned.oldRank?.id!==earned.newRank?.id){queueLevelSync(earned.userId);if(earned.newRank&&levelEngine.config.channels?.befoerderungen){const profile=levelEngine.profile(earned.userId);discordApi(`/channels/${levelEngine.config.channels.befoerderungen}/messages`,'POST',{content:`🎖️ **${LV().promotion}**\n<@${earned.userId}> wurde zu **${profile.rank}** befördert.${profile.next?`\nNächster Dienstgrad: ${profile.next} (noch ${profile.missing} XP).`:''}`,allowed_mentions:{parse:[]}}).catch(e=>warn('Minigame Beförderung:',e.message));}}}}catch(err){discordPerformance.failedWrites++;discordPerformance.lastError="Nachrichtenverarbeitung fehlgeschlagen";discordPerformance.lastErrorAt=new Date().toISOString();moderationState.lastError=err.message;saveModerationState();}finally{discordPerformance.pendingMessages=Math.max(0,discordPerformance.pendingMessages-1);discordPerformance.processed++;discordPerformance.lastLatencyMs=Math.max(0,Date.now()-receivedAt);if(countingRelease)countingRelease(wasRecentlyModerated(payload.d?.id));}},350);}
@@ -5574,6 +5635,20 @@ const api=http.createServer(async(req,res)=>{
   // 9.9.0: Verwaltung gesperrt, wenn das jeweilige Modul aus ist (die Weboberfläche sperrt bereits vorher).
   if((requestUrl.pathname==="/channel-times"||requestUrl.pathname.startsWith("/channel-times/"))&&!moduleState.isOn("discordChannelTimes")){res.statusCode=404;res.end(JSON.stringify({ok:false,error:"Modul ist ausgeschaltet.",module:"discordChannelTimes"}));return;}
   if((requestUrl.pathname==="/reports"||requestUrl.pathname.startsWith("/reports/"))&&!moduleState.isOn("discordReports")){res.statusCode=404;res.end(JSON.stringify({ok:false,error:"Modul ist ausgeschaltet.",module:"discordReports"}));return;}
+  // 9.36.0: Mitglieder-Karte
+  if((requestUrl.pathname==="/member-map"||requestUrl.pathname.startsWith("/member-map/"))&&!moduleState.isOn("discordMemberMap")){res.statusCode=404;res.end(JSON.stringify({ok:false,error:"Modul ist ausgeschaltet.",module:"discordMemberMap"}));return;}
+  if(requestUrl.pathname==="/member-map"&&req.method==="GET"){res.statusCode=200;res.end(JSON.stringify(memberMap.adminView()));return;}
+  if(requestUrl.pathname==="/member-map/view"&&req.method==="GET"){
+    const r=memberMap.view(requestUrl.searchParams.get("t"));res.statusCode=r.ok?200:(r.status||403);res.end(JSON.stringify(r));return;
+  }
+  if(requestUrl.pathname==="/member-map/config"&&req.method==="PUT"){
+    try{const body=await readRequestJson(req);res.statusCode=200;res.end(JSON.stringify(memberMap.configure(body||{})));}
+    catch(err){res.statusCode=400;res.end(JSON.stringify({ok:false,error:err.message}));}return;
+  }
+  if(requestUrl.pathname==="/member-map/action"&&req.method==="POST"){
+    try{const body=await readRequestJson(req);res.statusCode=200;res.end(JSON.stringify(await memberMap.action(String(body?.action||""),body||{})));}
+    catch(err){res.statusCode=400;res.end(JSON.stringify({ok:false,error:err.message}));}return;
+  }
   // 9.30.0: Zählspiel
   if((requestUrl.pathname==="/counting"||requestUrl.pathname.startsWith("/counting/"))&&!moduleState.isOn("discordCounting")){res.statusCode=404;res.end(JSON.stringify({ok:false,error:"Modul ist ausgeschaltet.",module:"discordCounting"}));return;}
   if(requestUrl.pathname==="/counting"&&req.method==="GET"){

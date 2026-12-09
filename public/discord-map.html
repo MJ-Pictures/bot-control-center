@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Mitglieder-Karte</title>
+<style>
+:root{--accent:#5865f2;--size:40px}
+html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#1e1f22;color:#f2f3f5}*{box-sizing:border-box}
+#banner{position:absolute;top:0;left:0;right:0;height:38px;background:#f0b232;color:#1e1f22;font-weight:700;font-size:15px;overflow:hidden;white-space:nowrap;display:flex;align-items:center;z-index:20;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+#banner span{display:inline-block;padding:0 16px}
+#banner.static span{white-space:normal;line-height:1.2;text-align:center;width:100%}
+#banner.scroll span{padding-left:100%;animation:ticker var(--dur,28s) linear infinite}
+@keyframes ticker{from{transform:translateX(0)}to{transform:translateX(-100%)}}
+@media (prefers-reduced-motion:reduce){#banner.scroll span{animation:none;padding-left:16px;white-space:normal}}
+#map{position:absolute;top:38px;left:0;right:0;bottom:0;overflow:hidden;background:#aad3df;touch-action:none;cursor:grab}
+#map.drag{cursor:grabbing}
+#tiles,#marks{position:absolute;inset:0}
+.layer{position:absolute;left:0;top:0;transform-origin:0 0}
+.layer img{position:absolute;width:256px;height:256px;user-select:none;-webkit-user-drag:none}
+.m{position:absolute;width:var(--size);height:var(--size);margin:calc(var(--size)/-2) 0 0 calc(var(--size)/-2);border-radius:50%;border:3px solid var(--accent);background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.45);overflow:visible;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:16px;cursor:pointer}
+.m img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.m.ini{background:var(--accent)}
+.m.cl{background:#3ba55d;border-color:#fff;font-size:15px}
+.m.me{border-color:#f0b232;box-shadow:0 0 0 4px rgba(240,178,50,.5),0 2px 6px rgba(0,0,0,.45)}
+.m .lbl{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:3px;padding:1px 6px;border-radius:6px;background:rgba(30,31,34,.85);color:#fff;font-size:12px;font-weight:600;white-space:nowrap;pointer-events:none}
+#tip{position:absolute;z-index:15;pointer-events:none;background:rgba(30,31,34,.95);color:#fff;padding:6px 9px;border-radius:8px;font-size:13px;max-width:260px;display:none;box-shadow:0 3px 10px rgba(0,0,0,.4)}
+#panel{position:absolute;top:50px;right:12px;width:280px;max-height:calc(100% - 110px);overflow:auto;background:rgba(43,45,49,.96);border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.45);z-index:10}
+#panel h1{font-size:17px;margin:0;padding:12px 14px 2px}
+#panel .sub{padding:0 14px 10px;color:#b5bac1;font-size:13px}
+#panel .pl{padding:8px 14px;border-top:1px solid #3f4147;cursor:pointer}
+#panel .pl:hover{background:#35373c}
+#panel .pl b{display:flex;justify-content:space-between}
+#panel .pl small{color:#b5bac1;display:block;margin-top:2px}
+#panel.closed .body{display:none}
+#toggle{float:right;margin:10px 10px 0 0;background:none;border:0;color:#b5bac1;font-size:18px;cursor:pointer}
+#zoom{position:absolute;left:12px;top:50px;display:flex;flex-direction:column;gap:6px;z-index:10}
+#zoom button{width:38px;height:38px;border-radius:8px;border:0;background:rgba(43,45,49,.96);color:#fff;font-size:20px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+#attr{position:absolute;right:0;bottom:0;padding:2px 8px;background:rgba(255,255,255,.8);color:#333;font-size:11px;z-index:10}
+#msg{position:absolute;inset:38px 0 0 0;display:none;align-items:center;justify-content:center;text-align:center;padding:24px;font-size:18px;z-index:30;background:#1e1f22}
+@media (max-width:640px){#panel{left:12px;right:12px;width:auto;top:auto;bottom:24px;max-height:40%}}
+</style></head><body>
+<div id="banner" class="static"><span></span></div>
+<div id="map"><div id="tiles"></div><div id="marks"></div></div>
+<div id="zoom"><button id="zin" type="button" aria-label="Hineinzoomen">+</button><button id="zout" type="button" aria-label="Herauszoomen">−</button><button id="zhome" type="button" aria-label="Ganz Deutschland">⌂</button></div>
+<div id="panel"><button id="toggle" type="button" aria-label="Liste ein- oder ausklappen">▾</button><h1>Mitglieder-Karte</h1><div class="sub" id="sub"></div><div class="body" id="list"></div></div>
+<div id="tip"></div><div id="attr"></div><div id="msg"></div>
+<script src="/discord-map.js"></script></body></html>

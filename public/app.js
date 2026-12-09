@@ -480,7 +480,7 @@ const NAV_GROUPS={
 
   discordDashboard:{label:"Übersicht",icon:"⌂",items:[{tab:"discordOverview",label:"Dashboard",capability:"discord.dashboard.view"}]},
   discordServer:{label:"Server",icon:"▦",items:[{tab:"discordChannels",label:"Kanäle",capability:"discord.channels.view"},{tab:"discordRoles",label:"Rollen",capability:"discord.roles.view"},{tab:"discordChannelTimes",label:"Kanalzeiten",capability:"discord.channel-times.view",module:"discordChannelTimes"},{tab:"discordWelcome",label:"Freischaltung",capability:"discord.onboarding.view"},{tab:"discordInvite",label:"Einladungslink",capability:"discord.channels.view",module:"discordInvite"}]},
-  discordMembersGroup:{label:"Mitglieder",icon:"♟",items:[{tab:"discordMembers",label:"Mitglieder",capability:"discord.members.view"}]},
+  discordMembersGroup:{label:"Mitglieder",icon:"♟",items:[{tab:"discordMembers",label:"Mitglieder",capability:"discord.members.view"},{tab:"discordMemberMap",label:"Mitglieder-Karte",capability:"discord.moderation.view",module:"discordMemberMap"}]},
   discordCommunication:{label:"Kommunikation",icon:"✉",items:[{tab:"discordAnnouncements",label:"Ankündigungen",capability:"discord.announcements.view",module:"discordAnnouncements"}]},
   discordMinigame:{label:"Minigame",icon:"★",items:[{tab:"discordLevelsystem",label:"Konfiguration",capability:"discord.moderation.view",module:"levelsystem"},{tab:"discordLevelXpRules",label:"XP-Regeln",capability:"discord.moderation.view",module:"levelsystem"},{tab:"discordLevelPlayers",label:"Spieler",capability:"discord.moderation.view",requiresMinigame:true,module:"levelsystem"},{tab:"discordLevelRanks",label:"Ränge",capability:"discord.moderation.view",module:"levelsystem"},{tab:"discordLevelMissions",label:"Meldungen & Missionen",capability:"discord.moderation.view",module:"levelsystem"},{tab:"discordLevelStatistics",label:"Statistiken",capability:"discord.moderation.view",module:"levelsystem"},{tab:"discordCounting",label:"Zählspiel",capability:"discord.moderation.view",module:"discordCounting"}]},
   discordSecurity:{label:"Moderation & Sicherheit",icon:"◆",items:[{tab:"discordModeration",label:"Moderation",capability:"discord.moderation.view",module:"discordModeration"},{tab:"wordFilter",label:"Wortfilter",anyCapabilities:["discord.moderation.view","twitch.moderation.view","twitch.blocked.view"],module:"wordFilter"},{tab:"discordModerationLog",label:"Protokoll & Test",capability:"discord.moderation.view"},{tab:"discordSanctions",label:"Sanktionsübersicht",capability:"discord.moderation.view"},{tab:"discordUserHistory",label:"Userhistorie",capability:"discord.moderation.view"},{tab:"discordAccess",label:"Zugriffsrechte",capability:"discord.access.view"},{tab:"discordReports",label:"Meldungen",capability:"discord.reports.view",module:"discordReports"}]},
@@ -714,6 +714,7 @@ async function openNavTab(tab,{persist=true}={}){
   if(tab==="discordWelcome")renderDiscordWelcome();
   if(tab==="discordInvite")renderDiscordInvite();
   if(tab==="discordCounting")renderDiscordCounting(); // 9.30.0
+  if(tab==="discordMemberMap")renderDiscordMemberMap(); // 9.36.0
   if(tab==="discordAccess")renderDiscordAccess();
   if(tab==="system")renderSystemStatus();
   if(tab==="database")renderDatabase();
@@ -8493,6 +8494,49 @@ async function renderDiscordInvite(){
    if(!confirmed)return;
    request("/api/discord/invite/create","POST",{confirm:true}).catch(e=>showToast(e.message,"error"));
   });
+ }catch(e){root.innerHTML=`<div class="card error">${esc(e.message)}</div>`;}
+}
+
+// 9.36.0: Mitglieder-Karte (Mitglieder → Mitglieder-Karte). Freiwillige Einträge mit /karte; Ansicht über persönliche Links.
+async function renderDiscordMemberMap(){
+ const root=$("discordMemberMap");if(!root)return;
+ root.innerHTML='<div class="card">Mitglieder-Karte wird geladen …</div>';
+ try{
+  const r=await fetch("/api/discord/member-map",{cache:"no-store"}),d=await r.json();if(!r.ok)throw Error(d.error||"Mitglieder-Karte konnte nicht geladen werden.");
+  const c=d.config||{},canEdit=hasCapability("discord.moderation.edit"),dis=canEdit?"":"disabled";
+  const fmt=t=>t?new Date(t).toLocaleString("de-DE"):"–";
+  const places=new Set((d.entries||[]).map(e=>e.place));
+  const rows=(d.entries||[]).map(e=>`<tr><td>${e.avatar?`<img class="cm-ava" alt="" src="${esc(e.avatar)}">`:""} ${esc(e.name)}</td><td>${esc(e.place)}</td><td>${esc(e.pc)}</td><td>${esc(fmt(e.updatedAt))}</td><td>${canEdit?`<button type="button" class="link-btn" data-mm-remove="${esc(e.uid)}" title="Von der Karte nehmen">✕</button>`:""}</td></tr>`).join("");
+  const pl=d.places||{};
+  root.innerHTML=`<div class="title"><div><h2>Discord · Mitglieder-Karte</h2><p class="hint">Mitglieder tragen sich freiwillig mit <code>/karte plz: 50968</code> ein und erscheinen mit Discord-Name und Profilbild auf einer Karte – nur auf ihren Ort genau, die Postleitzahl sieht nur das Control Center. <code>/karte</code> ohne Angabe liefert einen persönlichen Kartenlink, <code>/karte aktion: Austragen</code> löscht den Eintrag. Wer den Server verlässt, wird automatisch entfernt.</p></div></div>
+   <div class="dashboard-kpis">
+    <div class="dashboard-kpi"><strong>${esc(String((d.entries||[]).length))}</strong><span>Eingetragen</span><small>freiwillig</small></div>
+    <div class="dashboard-kpi"><strong>${esc(String(places.size))}</strong><span>Orte</span><small>Deutschland</small></div>
+   </div>
+   <div class="card"><h3>Einträge</h3>
+    ${rows?`<div class="table-wrap"><table class="table"><thead><tr><th>Name</th><th>Ort</th><th>PLZ</th><th>Zuletzt geändert</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="hint">Noch niemand eingetragen.</p>'}
+    <div class="row wrap"><button id="mmReload" type="button" class="secondary">Aktualisieren</button></div>
+   </div>
+   <div class="card"><h3>Hinweis-Banner auf der Karte</h3>
+    <p class="hint">Steht oben auf der Kartenseite. Leer lassen blendet das Banner aus.</p>
+    <div class="form-grid fa-form">
+     <label>Text<textarea id="mmBanner" rows="3" maxlength="300" ${dis}>${esc(c.bannerText||"")}</textarea></label>
+     <label class="checkline"><input id="mmScroll" type="checkbox" ${c.bannerScroll?"checked":""} ${dis}> Als Laufband (sonst fest stehend)</label>
+     <label>Kartenlinks gültig (Stunden, 1–72)<input id="mmHours" type="number" min="1" max="72" value="${esc(String(c.linkHours||24))}" ${dis}></label>
+    </div>
+    ${canEdit?'<div class="row wrap"><button id="mmSave" type="button">Speichern</button></div>':""}
+   </div>
+   <div class="card"><h3>Links und Ortsdaten</h3>
+    <p class="hint">Ein persönlicher Link kann innerhalb seiner Gültigkeit weitergegeben werden. Mit „Alle Links ungültig machen“ verlieren sofort alle bisher ausgegebenen Links ihre Wirkung; Mitglieder holen sich mit <code>/karte</code> einfach einen neuen.</p>
+    <p class="hint">Ortsdaten (GeoNames, CC BY 4.0): ${pl.loading?"werden geladen …":pl.loaded?`geladen${pl.count?` (${esc(String(pl.count))} PLZ)`:""}${pl.loadedAt?` · ${esc(fmt(pl.loadedAt))}`:""}`:"noch nicht geladen – das passiert beim ersten /karte automatisch"}${pl.error?` · <span class="error-text">${esc(pl.error)}</span>`:""}</p>
+    ${canEdit?'<div class="row wrap"><button id="mmRotate" type="button" class="danger">Alle Links ungültig machen</button><button id="mmPlaces" type="button" class="secondary">Ortsdaten jetzt laden</button></div>':""}
+   </div>`;
+  const act=async(body,ok)=>{try{const r=await fetch("/api/discord/member-map/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Error(j.error||"Aktion fehlgeschlagen.");showToast(ok,"success");renderDiscordMemberMap();}catch(e){showToast(e.message,"error");}};
+  root.querySelectorAll("[data-mm-remove]").forEach(el=>el.addEventListener("click",async()=>{if(await askConfirm({title:"Von der Karte nehmen",text:"Der Eintrag wird gelöscht. Das Mitglied kann sich jederzeit selbst wieder eintragen.",confirmLabel:"ENTFERNEN",cancelLabel:"ABBRECHEN",danger:true}))act({action:"remove",uid:el.dataset.mmRemove},"Eintrag entfernt.");}));
+  $("mmReload")?.addEventListener("click",()=>renderDiscordMemberMap());
+  $("mmRotate")?.addEventListener("click",async()=>{if(await askConfirm({title:"Alle Links ungültig machen",text:"Alle bisher ausgegebenen Kartenlinks funktionieren sofort nicht mehr. Einträge bleiben erhalten.",confirmLabel:"UNGÜLTIG MACHEN",cancelLabel:"ABBRECHEN",danger:true}))act({action:"rotate"},"Alle Kartenlinks sind ungültig.");});
+  $("mmPlaces")?.addEventListener("click",()=>{showToast("Ortsdaten werden geladen …","success");act({action:"load-places"},"Ortsdaten geladen.");});
+  $("mmSave")?.addEventListener("click",async()=>{try{const r=await fetch("/api/discord/member-map/config",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({bannerText:$("mmBanner").value,bannerScroll:$("mmScroll").checked,linkHours:Number($("mmHours").value)})});const j=await r.json();if(!r.ok)throw Error(j.error||"Speichern fehlgeschlagen.");showToast("Gespeichert.","success");renderDiscordMemberMap();}catch(e){showToast(e.message,"error");}});
  }catch(e){root.innerHTML=`<div class="card error">${esc(e.message)}</div>`;}
 }
 

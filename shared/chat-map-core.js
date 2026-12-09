@@ -58,6 +58,29 @@ function parseGeonamesText(text, cc) {
   return codes;
 }
 
+// 9.36.0 · Mitglieder-Karte: nur Ort statt PLZ-Gebiet. Alle PLZ eines Ortes (Ortsname + Bundesland) bekommen denselben
+// Punkt (Mittelpunkt aller PLZ-Gebiete des Ortes). Ergebnis im selben Format wie parseGeonamesText.
+function parseGeonamesPlaces(text, cc) {
+  const want = COUNTRY_RULES[cc];
+  if (!want) throw new Error(`Land ${cc} wird nicht unterstützt.`);
+  const places = new Map(), codeToPlace = new Map();
+  for (const line of String(text || "").split(/\r?\n/)) {
+    if (!line) continue;
+    const f = line.split("\t");
+    if (f.length < 11 || f[0] !== cc) continue;
+    const pc = String(f[1] || "").replace(/[^0-9]/g, "");
+    const lat = Number(f[9]), lon = Number(f[10]), name = String(f[2] || "").trim().slice(0, 60);
+    if (pc.length !== want || !name || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 85 || Math.abs(lon) > 180) continue;
+    const key = `${name}|${String(f[4] || f[3] || "").trim()}`;
+    const p = places.get(key);
+    if (p) { p.lat += lat; p.lon += lon; p.n++; } else places.set(key, { lat, lon, n: 1, name });
+    if (!codeToPlace.has(pc)) codeToPlace.set(pc, key);
+  }
+  const codes = {};
+  for (const [pc, key] of codeToPlace) { const p = places.get(key); codes[pc] = [Math.round(p.lat / p.n * 1e4) / 1e4, Math.round(p.lon / p.n * 1e4) / 1e4, p.name]; }
+  return codes;
+}
+
 // Kleiner ZIP-Leser (nur gespeicherte oder „deflate“-gepackte Einträge, wie bei GeoNames).
 function readZipEntry(buf, name, maxBytes = 200 * 1024 * 1024) {
   if (!Buffer.isBuffer(buf) || buf.length < 22) throw new Error("Keine gültige ZIP-Datei.");
@@ -84,4 +107,5 @@ function readZipEntry(buf, name, maxBytes = 200 * 1024 * 1024) {
   throw new Error(`${name} fehlt in der ZIP-Datei.`);
 }
 
-module.exports = { COUNTRY_RULES, COUNTRY_NAMES, DEFAULT_COUNTRIES, findPostcode, parseGeonamesText, readZipEntry };
+const GEONAMES_ZIP_URL = cc => `https://download.geonames.org/export/zip/${cc}.zip`;
+module.exports = { COUNTRY_RULES, COUNTRY_NAMES, DEFAULT_COUNTRIES, GEONAMES_ZIP_URL, findPostcode, parseGeonamesText, parseGeonamesPlaces, readZipEntry };

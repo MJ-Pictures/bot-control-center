@@ -333,6 +333,21 @@ const MODULES = Object.freeze([
     apiPrefixes: Object.freeze(["/api/discord/counting"]),
     offNote: "Zählstand, Rekord und Einstellungen bleiben gespeichert. Solange das Modul aus ist, reagiert der Bot im Zählkanal auf nichts; Zahlen aus dieser Zeit werden nicht nachträglich gewertet. Der Kanal selbst bleibt in Discord unverändert.",
     runsIn: "Discord-Bot (Verwaltung über die Weboberfläche)"
+  }),
+  // 9.36.0
+  Object.freeze({
+    id: "discordMemberMap",
+    label: "Mitglieder-Karte",
+    description: "Discord-Mitglieder tragen sich freiwillig mit /karte und ihrer Postleitzahl ein und erscheinen mit Name und Profilbild auf einer Karte – nur auf ihren Ort genau. Ansehen über einen persönlichen, zeitlich begrenzten Link (Mitglieder → Mitglieder-Karte).",
+    platform: "discord",
+    defaultEnabled: false,
+    requires: Object.freeze([]),
+    tabs: Object.freeze(["discordMemberMap"]),
+    apiPrefixes: Object.freeze(["/api/discord/member-map", "/discord-map/tiles"]),
+    overlayPages: Object.freeze(["/discord-map/view"]),
+    publicStates: Object.freeze(["/api/discord-map/public/state"]),
+    offNote: "Die Einträge bleiben gespeichert, bis sich jemand austrägt oder den Server verlässt (Austritte werden auch bei ausgeschaltetem Modul gelöscht). Solange das Modul aus ist, verschwindet /karte aus Discord und Kartenlinks zeigen nichts an.",
+    runsIn: "Discord-Bot (Karte über die Weboberfläche)"
   })
 ]);
 

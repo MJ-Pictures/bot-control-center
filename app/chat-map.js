@@ -249,10 +249,11 @@ function createChatMap({ file, dataDir, storage = null, storageKey = "chatMap", 
   });
   const tileRelease = () => { const w = tileWaiters.shift(); if (w) { clearTimeout(w.timer); w.resolve(); } else tileActive--; };
   const tileJobs = new Map();
-  async function getTile(z, x, y) {
+  // range: eigener Zoombereich für andere Karten (9.36.0 Mitglieder-Karte); Kachel-Adresse und Zwischenspeicher sind gemeinsam.
+  async function getTile(z, x, y, { range: own = null } = {}) {
     z = Number(z); x = Number(x); y = Number(y);
     const cfg = read().config;
-    const range = zoomRange(cfg);
+    const range = own || zoomRange(cfg);
     if (![z, x, y].every(Number.isInteger) || z < range.min || z > range.max || x < 0 || y < 0 || x >= 2 ** z || y >= 2 ** z) return { status: 404 };
     const src = crypto.createHash("sha256").update(cfg.tileUrl).digest("hex").slice(0, 10);
     const f = path.join(tileDir, src, String(z), String(x), `${y}.png`);

@@ -2,6 +2,15 @@
 
 Dieses Dokument wird aus `public/changelog.json` erzeugt, dem Protokoll, das auch die Oberfläche anzeigt. Die neueste Version steht oben.
 
+## 9.36.0 – 2026-12-10
+
+**Mitglieder-Karte für Discord**
+
+- Neu: Modul „Mitglieder-Karte“ (Discord → Mitglieder → Mitglieder-Karte, standardmäßig aus). Mitglieder tragen sich freiwillig mit /karte plz: 50968 ein und erscheinen mit Discord-Name und Profilbild auf einer Karte – nur auf ihren Ort genau (alle Postleitzahlen eines Ortes liegen auf demselben Punkt). Nur Deutschland.
+- /karte ohne Angabe liefert einen persönlichen Link (nur für den Fragenden sichtbar, Standard 24 Stunden gültig) zu einer zoombaren Karte: verschieben, zoomen, nahe Profilbilder zusammengefasst, Namen beim Darüberfahren, Ortsliste zum Anspringen. Der eigene Eintrag ist hervorgehoben.
+- Freiwilligkeit: Hinweis-Banner oben auf der Karte (Laufband oder fest, Text einstellbar) und Hinweis in jeder /karte-Antwort. Austragen jederzeit mit /karte aktion: Austragen; wer den Server verlässt, wird automatisch gelöscht. Die Postleitzahl sieht nur das Control Center.
+- Control Center: Liste mit Entfernen, Banner-Text, Gültigkeit der Links, „Alle Links ungültig machen“. Ortsdaten von GeoNames, Kartenkacheln über den Zwischenspeicher der Chat-Karte.
+
 ## 9.35.0 – 2026-12-09
 
 **Chat-Karte**
