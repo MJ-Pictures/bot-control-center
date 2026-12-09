@@ -2506,6 +2506,7 @@ a.btn{display:inline-flex;align-items:center;justify-content:center}
 /* 9.32.0: Abspann */
 .credits-list{margin:10px 0}
 .credits-list>div{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px}
+.cm-ava{width:22px;height:22px;border-radius:50%;vertical-align:middle;object-fit:cover}
 .credits-pill .link-btn{background:none;border:0;padding:0 0 0 4px;cursor:pointer;color:inherit;opacity:.7}
 
 /* 9.33.0: Programm */

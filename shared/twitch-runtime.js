@@ -484,6 +484,7 @@ function isBroadcasterMessage(ev) {
 const {extractUrls} = require("/shared/link-detect");
 // 9.27.0: Chat-Overlay – Nachrichten und Löschereignisse verdichten (gemeinsam mit der Weboberfläche genutzt).
 const {compactChatEvent, compactDeleteEvent} = require("/shared/chat-overlay-core");
+const {findPostcode} = require("/shared/chat-map-core"); // 9.35.0
 // 9.1.0: Lurk-Rückkehr. Zustand liegt in einer kleinen Datei (kein PostgreSQL nötig) und überlebt Neustarts.
 const {createLurkReturn, handleLurkChat, normalizeLurkSettings} = require("/shared/lurk-return");
 // 9.1.1: Modulschalter. Ist das Modul aus, läuft nichts (kein Erfassen, keine Pflege, kein Schreiben); die Daten bleiben erhalten.
@@ -1557,6 +1558,15 @@ async function handleChat(ev) {
   // 9.27.0: Chat-Overlay. Erst hier, nach allen Filtern: Was gelöscht oder sanktioniert wurde, ist oben schon ausgestiegen.
   if (isModuleEnabled(settings, "chatOverlay")) {
     try { const compact = compactChatEvent(ev); if (compact) emitChatOverlay("chat", compact); } catch {}
+  }
+  // 9.35.0: Chat-Karte. Ländercode + PLZ irgendwo in der Nachricht („Moin aus DE50968“, „de45770“). Nur Treffer gehen an die
+  // Weboberfläche; die Nachricht läuft danach normal weiter (Begrüßungen, Commands). Ohne Warten, damit der Chat nicht stockt.
+  if (isModuleEnabled(settings, "chatMap") && ev.chatter_user_id) {
+    try {
+      const hit = findPostcode(msg);
+      if (hit) twitchEvents.emit("chat-map", {event: {user_id: String(ev.chatter_user_id), user_login: ev.chatter_user_login, user_name: ev.chatter_user_name || ev.chatter_user_login, country: hit.cc, postcode: hit.pc}, metadata: {message_id: `map-${ev.message_id || Date.now()}`}})
+        .catch(e => console.warn("⚠️ Chat-Karte:", e?.message || e));
+    } catch (e) { console.warn("⚠️ Chat-Karte:", e?.message || e); }
   }
   // 9.27.2: Bits-Karte. Die Nachricht selbst läuft wie jede andere durch das Overlay; die Karte meldet nur Name und Anzahl.
   // 9.32.0: auch für den Abspann (Modul „credits“).

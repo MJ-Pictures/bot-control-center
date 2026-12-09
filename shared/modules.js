@@ -134,6 +134,22 @@ const MODULES = Object.freeze([
     offNote: "Einstellungen und die aktuelle Sammlung bleiben gespeichert. Solange das Modul aus ist, wird nichts gesammelt und die OBS-Quelle zeigt eine leere Seite.",
     runsIn: "Weboberfläche (Ereignisse kommen über den Twitch-Bot)"
   }),
+  // 9.35.0
+  Object.freeze({
+    id: "chatMap",
+    label: "Chat-Karte",
+    description: "Zuschauer schreiben Ländercode und Postleitzahl in den Chat (z. B. „DE50968“) und erscheinen mit Profilbild auf einer Karte (OBS-Browserquelle). Jeder Stream beginnt neu, Einträge werden spätestens nach 16 Stunden gelöscht (Live-Zentrale → Chat-Karte).",
+    platform: "twitch",
+    defaultEnabled: false,
+    requires: Object.freeze([]),
+    tabs: Object.freeze(["chatMap"]),
+    apiPrefixes: Object.freeze(["/api/chat-map", "/chat-map/tiles"]),
+    overlayPages: Object.freeze(["/chat-map/overlay"]),
+    publicStates: Object.freeze(["/api/chat-map/public/state"]),
+    publicStreams: Object.freeze(["/api/chat-map/public/stream"]),
+    offNote: "Einstellungen und geladene Postleitzahlen bleiben gespeichert, die Einträge werden wie immer spätestens nach 16 Stunden gelöscht. Solange das Modul aus ist, erkennt der Bot keine Postleitzahlen und die OBS-Quelle zeigt eine leere Seite.",
+    runsIn: "Weboberfläche (Treffer kommen über den Twitch-Bot)"
+  }),
   // 9.31.0
   Object.freeze({
     id: "bingo",

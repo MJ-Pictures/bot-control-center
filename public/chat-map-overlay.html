@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chat-Karte</title>
+<style>
+@font-face{font-family:"Overlay Heading";src:local("Akzidenz Grotesk Bold"),local("Akzidenz-Grotesk BQ Bold"),local("Akzidenz-Grotesk Pro Bold"),local("AkzidenzGroteskBQ-Bold");font-style:normal;font-weight:700;font-display:swap}
+:root{--border:#d32f2f;--cluster:#5fae3e;--size:44px;--dim:0}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;font-family:"Overlay Heading","Arial Black","Arial Bold",Arial,Helvetica,sans-serif;font-weight:700}*{box-sizing:border-box}
+#map{position:absolute;inset:0;overflow:hidden;background:#aad3df}
+#tiles,#marks{position:absolute;inset:0}
+.layer{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+.layer img{position:absolute;width:256px;height:256px;user-select:none}
+#shade{position:absolute;inset:0;background:#000;opacity:var(--dim);pointer-events:none}
+.m{position:absolute;width:var(--size);height:var(--size);margin:calc(var(--size)/-2) 0 0 calc(var(--size)/-2);border-radius:50%;border:3px solid var(--border);background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.45);overflow:hidden;display:flex;align-items:center;justify-content:center;color:#fff;font-size:calc(var(--size)*.42)}
+.m img{width:100%;height:100%;object-fit:cover;display:block}
+.m.ini{background:var(--border)}
+.m.cl{background:var(--cluster);border-color:rgba(255,255,255,.85);color:#fff;font-size:calc(var(--size)*.4);text-shadow:0 1px 2px rgba(0,0,0,.4)}
+.m.new{animation:pop 1.2s ease-out}
+.m.focus{z-index:5;width:calc(var(--size)*1.6);height:calc(var(--size)*1.6);margin:calc(var(--size)*-.8) 0 0 calc(var(--size)*-.8);box-shadow:0 0 0 6px rgba(255,255,255,.75),0 4px 14px rgba(0,0,0,.5);transition:width .4s,height .4s,margin .4s}
+@keyframes pop{0%{transform:scale(.2);opacity:0}35%{transform:scale(1.35);opacity:1}60%{transform:scale(.92)}100%{transform:scale(1)}}
+#stats{position:absolute;margin:24px;min-width:200px;background:rgba(255,255,255,.92);border-radius:12px;box-shadow:0 3px 12px rgba(0,0,0,.35);overflow:hidden;color:#333;font-size:20px}
+#stats.top-left{top:0;left:0}#stats.top-right{top:0;right:0}#stats.bottom-left{bottom:0;left:0}#stats.bottom-right{bottom:28px;right:0}
+#stats .h{background:var(--border);color:#fff;text-align:center;padding:8px 14px;letter-spacing:.08em}
+#stats .r{display:flex;justify-content:space-between;gap:18px;padding:6px 16px}
+#stats .r.tot{background:rgba(0,0,0,.06);margin:8px;border-radius:8px}
+#stats .sub{text-align:center;padding:6px 0 2px;color:#666;font-size:17px}
+#attr{position:absolute;right:0;bottom:0;padding:2px 8px;background:rgba(255,255,255,.75);color:#333;font:12px Arial,Helvetica,sans-serif}
+#offline{position:fixed;top:6px;left:50%;transform:translateX(-50%);padding:4px 8px;border-radius:6px;background:rgba(120,0,0,.8);color:#fff;font-size:13px;display:none}
+.hidden{display:none!important}
+</style></head><body><div id="offline">VERBINDUNG UNTERBROCHEN</div>
+<div id="map" class="hidden"><div id="tiles"></div><div id="shade"></div><div id="marks"></div><div id="stats" class="hidden"></div><div id="attr"></div></div>
+<script src="/chat-map-overlay.js"></script></body></html>

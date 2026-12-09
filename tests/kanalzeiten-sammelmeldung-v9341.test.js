@@ -48,6 +48,5 @@ test("Einbindung: Durchlauf sammelt, manuelle Aktionen melden sofort, Log-Versan
   assert.match(src, /if\(Array\.isArray\(logBatch\)\)logBatch\.push\(\{kind:"closed",\.\.\.logData\}\);else await channelTimeLog\("channel-times\.closed",logData\);/);
   assert.match(src, /const rows=Array\.isArray\(data\)\?data:\[data\]/);
   assert.match(src, /const more=rows\.slice\(1\)\.map\(d=>renderDiscordLogTemplate\(event\.template,\{timestamp:now\(\),\.\.\.d\}\)\)/);
-  assert.match(rd("VERSION"), /^9\.34\.1/);
-  assert.ok(fs.existsSync(path.join(root, "UPDATE-9.34.1.md")));
+  assert.match(rd("VERSION"), /^9\.(34\.1|3[5-9]\.)/); // 9.35.0: gelockert
 });

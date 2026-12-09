@@ -473,7 +473,7 @@ const NAV_GROUPS={
   dashboard:{label:"Übersicht",icon:"⌂",items:[{tab:"dashboard",label:"Dashboard",capability:"twitch.dashboard.view"}]},
   automation:{label:"Automatisierung",icon:"⚙",items:[{tab:"commands",label:"Commands",capability:"twitch.commands.view"},{tab:"timers",label:"Timer-Nachrichten",capability:"twitch.timers.view"},{tab:"autoreplies",label:"Auto-Replies",capability:"twitch.autoreplies.view"}]},
   community:{label:"Community",icon:"♟",items:[{tab:"events",label:"Community",capability:"twitch.community.view"},{tab:"watchtime",label:"Watchtime",capability:"twitch.watchtime.view"},{tab:"followage",label:"Followage",capability:"twitch.followage.view"},{tab:"chatters",label:"Top-Chatters",capability:"twitch.followage.view"},{tab:"team",label:"Team",capability:"twitch.team.view"},{tab:"lurk",label:"Lurk-Rückkehr",capability:"twitch.community.view",module:"lurkReturn"}]},
-  live:{label:"Live-Zentrale",icon:"●",items:[{tab:"eventprofiles",label:"Event-Profile",capability:"twitch.eventprofiles.view",module:"eventProfiles"},{tab:"stubenkontrolle",label:"Stubenkontrolle",capability:"twitch.stubenkontrolle.view",module:"stubenkontrolle"},{tab:"followathon",label:"Followathon",capability:"twitch.followathon.view",module:"followathon"},{tab:"subathon",label:"Subathon",capability:"twitch.subathon.view",module:"subathon"},{tab:"bingo",label:"Stream-Bingo",capability:"twitch.bingo.view",module:"bingo"},{tab:"credits",label:"Abspann",capability:"twitch.followathon.view",module:"credits"},{tab:"timetable",label:"Programm",capability:"twitch.timetable.view",module:"timetable"},{tab:"followerAlert",label:"Follower-Alert",capability:"twitch.followathon.view",module:"followerAlert"},{tab:"chatOverlay",label:"Chat-Overlay",capability:"twitch.followathon.view",module:"chatOverlay"},{tab:"clips",label:"Clips",capability:"twitch.clips.view",module:"clips"},{tab:"giveaway",label:"Gewinnspiel",capability:"twitch.giveaway.view",module:"giveaway"}]},
+  live:{label:"Live-Zentrale",icon:"●",items:[{tab:"eventprofiles",label:"Event-Profile",capability:"twitch.eventprofiles.view",module:"eventProfiles"},{tab:"stubenkontrolle",label:"Stubenkontrolle",capability:"twitch.stubenkontrolle.view",module:"stubenkontrolle"},{tab:"followathon",label:"Followathon",capability:"twitch.followathon.view",module:"followathon"},{tab:"subathon",label:"Subathon",capability:"twitch.subathon.view",module:"subathon"},{tab:"bingo",label:"Stream-Bingo",capability:"twitch.bingo.view",module:"bingo"},{tab:"credits",label:"Abspann",capability:"twitch.followathon.view",module:"credits"},{tab:"chatMap",label:"Chat-Karte",capability:"twitch.followathon.view",module:"chatMap"},{tab:"timetable",label:"Programm",capability:"twitch.timetable.view",module:"timetable"},{tab:"followerAlert",label:"Follower-Alert",capability:"twitch.followathon.view",module:"followerAlert"},{tab:"chatOverlay",label:"Chat-Overlay",capability:"twitch.followathon.view",module:"chatOverlay"},{tab:"clips",label:"Clips",capability:"twitch.clips.view",module:"clips"},{tab:"giveaway",label:"Gewinnspiel",capability:"twitch.giveaway.view",module:"giveaway"}]},
   moderation:{label:"Moderation",icon:"◆",items:[{tab:"moderation",label:"Chat-Filter",capability:"twitch.moderation.view",module:"twitchChatFilter"},{tab:"wordFilter",label:"Wortfilter",anyCapabilities:["twitch.moderation.view","twitch.blocked.view","discord.moderation.view"],module:"wordFilter"},{tab:"blocked",label:"Legacy-Wortliste",capability:"twitch.blocked.view",module:"wordFilter"}]},
   giveaway:{label:"Gewinnspiel",icon:"★",items:[{tab:"giveaway",label:"Gewinnspiel",capability:"twitch.giveaway.view",module:"giveaway"}]},
   analytics:{label:"Auswertung",icon:"▥",items:[{tab:"statistics",label:"Statistiken",capability:"twitch.statistics.view"},{tab:"activity",label:"Activity Board",capability:"twitch.activity.view"}]},
@@ -682,6 +682,7 @@ async function openNavTab(tab,{persist=true}={}){
   if(tab==="subathon")renderSubathon();
   if(tab==="bingo")renderBingo(); // 9.31.0
   if(tab==="credits")renderCredits(); // 9.32.0
+  if(tab==="chatMap")renderChatMap(); // 9.35.0
   if(tab==="timetable")renderTimetable(); // 9.33.0
   if(tab==="followerAlert")renderFollowerAlert();
   if(tab==="chatOverlay")renderChatOverlay();
@@ -4026,6 +4027,7 @@ function backupSectionLabel(key){
     discordCounting:"Discord · Zählspiel",
     bingo:"Stream-Bingo",
     credits:"Abspann",
+    chatMap:"Chat-Karte",
     timetable:"Programm (Timetable)"
   })[key] || key;
 }
@@ -4061,6 +4063,7 @@ function renderBackupRestore(){
           <label><input type="checkbox" class="backup-export-section" value="stubenkontrolle" checked> <span><strong>${esc(gameName())} / ${esc(pointsName())}</strong><small>Konten, Runden, Buchungen und Spieleinstellungen – ohne Overlay-Schlüssel</small></span></label>
           <label><input type="checkbox" class="backup-export-section" value="bingo" checked> <span><strong>Stream-Bingo</strong><small>Board, Vorlagen und Einstellungen – ohne Protokoll</small></span></label>
           <label><input type="checkbox" class="backup-export-section" value="credits" checked> <span><strong>Abspann</strong><small>Einstellungen (die Namen des laufenden Streams werden nicht gesichert)</small></span></label>
+          <label><input type="checkbox" class="backup-export-section" value="chatMap" checked> <span><strong>Chat-Karte</strong><small>Einstellungen (die Einträge der Zuschauer werden nicht gesichert)</small></span></label>
           <label><input type="checkbox" class="backup-export-section" value="timetable" checked> <span><strong>Programm (Timetable)</strong><small>Programmpunkte und Anzeigen</small></span></label>
           <label><input type="checkbox" class="backup-export-section" value="images" checked> <span><strong>Bilder</strong><small>Hochgeladenes Logo, Banner, Emblem und Figur (bis 20 MB)</small></span></label>
           <label><input type="checkbox" class="backup-export-section" value="publicPages" checked> <span><strong>Öffentliche Webseiten</strong><small>Entwürfe, veröffentlichte Snapshots, Stammdaten und Verifizierungsdatei</small></span></label>
@@ -6915,6 +6918,81 @@ async function faAction(action,extra={}){
 // 9.33.0: Programm (Timetable) für Events. Programmpunkte, Steuerung, Anzeigen (Timetable / Ecke) mit eigener OBS-Adresse.
 let ttRefreshTimer=null,ttDirty=false;
 function stopTimetableRefresh(){if(ttRefreshTimer){clearInterval(ttRefreshTimer);ttRefreshTimer=null;}}
+// 9.35.0 · Chat-Karte: Zuschauer tragen sich mit Ländercode + PLZ im Chat ein und erscheinen mit Profilbild auf einer Karte.
+async function renderChatMap(){
+  const root=$("chatMap");if(!root||!hasCapability("twitch.followathon.view"))return;
+  let d;try{d=await faRequest("/api/chat-map");}catch(e){root.innerHTML=`<div class="card error">Chat-Karte konnte nicht geladen werden: ${esc(e.message)}</div>`;return;}
+  const c=d.config,canEdit=hasCapability("twitch.followathon.edit"),dis=canEdit?"":"disabled";
+  const fmt=t=>t?new Date(t).toLocaleString("de-DE"):"–";
+  const srcLabel={"stream-online":"Streamstart","manual":"von Hand","install":"erste Einrichtung"};
+  const rows=[...d.entries].reverse().map(e=>`<tr><td>${e.avatar?`<img class="cm-ava" alt="" src="${esc(e.avatar)}">`:""} ${esc(e.name)}</td><td>${esc(e.cc)} ${esc(e.pc)}</td><td>${esc(e.place||"")}</td><td>${esc(fmt(e.at))}</td><td>${canEdit?`<button type="button" class="link-btn" data-cm-remove="${esc(e.uid)}" title="Von der Karte nehmen">✕</button>`:""}</td></tr>`).join("");
+  const ds=d.datasets.map(x=>`<tr><td>${esc(x.cc)} · ${esc(x.name)}${x.active?"":" <span class=\"hint\">(nicht aktiv)</span>"}</td><td>${x.loading?"wird geladen …":x.count?`${x.count.toLocaleString("de-DE")} PLZ · ${esc(fmt(x.loadedAt))}`:"noch nicht geladen"}${x.error?`<br><span class="error-text">${esc(x.error)}</span>`:""}</td></tr>`).join("");
+  const pos={"top-left":"oben links","top-right":"oben rechts","bottom-left":"unten links","bottom-right":"unten rechts"};
+  root.innerHTML=`
+    <div class="title"><div><h2>Chat-Karte</h2><p class="hint">Zuschauer schreiben Ländercode und Postleitzahl in den Chat – allein oder im Satz, z. B. „DE50968“ oder „Moin aus DE44879“ – und erscheinen mit ihrem Profilbild auf der Karte. Wer erneut schreibt, wird verschoben. Kleingeschriebene Codes zählen nur direkt angehängt („de45770“) oder als ganze Nachricht. Der Bot antwortet nicht im Chat.</p></div></div>
+    <div class="card"><h3>Aktuelle Karte (${d.entries.length})</h3>
+      <p class="hint">Begonnen ${esc(fmt(d.session.startedAt))} (${esc(srcLabel[d.session.source]||d.session.source)}). Jeder Stream beginnt mit einer leeren Karte; jeder Eintrag wird spätestens nach ${c.retentionHours} Stunden gelöscht. Öffentlich (OBS-Quelle) sind nur Profilbild und Lage des PLZ-Gebiets – Name und Postleitzahl sieht nur das Control Center.</p>
+      ${rows?`<div class="table-wrap"><table class="table"><thead><tr><th>Name</th><th>PLZ</th><th>Ort</th><th>Eingetragen</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="hint">Noch niemand eingetragen.</p>'}
+      <div class="row wrap"><button id="cmReload" type="button" class="secondary">Aktualisieren</button>${canEdit?'<button id="cmReset" type="button" class="danger">Karte leeren</button>':""}</div>
+    </div>
+    <div class="card"><h3>OBS-Browserquelle</h3><p><code>${esc(d.overlayUrl)}</code></p>
+      <p class="hint">Als Browserquelle anlegen (empfohlen 1920 × 1080). Ausschnitt und Zoom stellst du unten ein. Vorschau mit Beispielpunkten und Kamerafahrten: <code>${esc(d.overlayUrl)}?test=1</code></p>
+      <div class="row wrap"><button id="cmPreview" type="button" class="secondary">Vorschau öffnen</button></div></div>
+    <div class="card"><h3>Postleitzahlen</h3>
+      <p class="hint">Die Zuordnung Postleitzahl → Ort stammt von GeoNames (CC BY 4.0) und wird je Land einmal geladen und auf dem Server gespeichert. Fehlt ein Land, lädt der Server es beim ersten Treffer automatisch nach.</p>
+      <div class="table-wrap"><table class="table"><tbody>${ds||'<tr><td class="hint">Keine Länder ausgewählt.</td></tr>'}</tbody></table></div>
+      ${canEdit?'<div class="row wrap"><button id="cmLoad" type="button" class="secondary">Postleitzahlen jetzt laden / aktualisieren</button></div>':""}
+    </div>
+    <div class="card"><h3>Einstellungen</h3>
+      <p><strong>Länder</strong></p>
+      <div class="row wrap">${d.countries.map(x=>`<label class="checkline"><input type="checkbox" data-cm-cc="${esc(x.cc)}" ${c.countries.includes(x.cc)?"checked":""} ${dis}> ${esc(x.cc)} · ${esc(x.name)}</label>`).join("")}</div>
+      <div class="form-grid fa-form">
+        <label>Einträge löschen nach (Std., höchstens ${d.maxRetentionHours})<input id="cmRetention" type="number" min="1" max="${d.maxRetentionHours}" value="${c.retentionHours}" ${dis}></label>
+        <label>Kartenmitte Breite<input id="cmLat" type="number" step="0.01" min="-80" max="80" value="${c.centerLat}" ${dis}></label>
+        <label>Kartenmitte Länge<input id="cmLon" type="number" step="0.01" min="-180" max="180" value="${c.centerLon}" ${dis}></label>
+        <label>Zoom (2 = Welt, 6 = Mitteleuropa, 8 = Region)<input id="cmZoom" type="number" min="2" max="10" value="${c.zoom}" ${dis}></label>
+        <label>Größe der Profilbilder (Pixel)<input id="cmSize" type="number" min="20" max="120" value="${c.markerSize}" ${dis}></label>
+        <label>Zusammenfassen ab Abstand (Pixel, 0 = nie)<input id="cmCluster" type="number" min="0" max="200" value="${c.clusterRadius}" ${dis}></label>
+        <label>Rahmenfarbe<input id="cmBorder" type="color" value="${esc(c.borderColor)}" ${dis}></label>
+        <label>Farbe der Sammelkreise<input id="cmClusterColor" type="color" value="${esc(c.clusterColor)}" ${dis}></label>
+        <label>Karte abdunkeln (%)<input id="cmDim" type="number" min="0" max="80" value="${c.mapDim}" ${dis}></label>
+        <label class="checkline"><input id="cmStats" type="checkbox" ${c.showStats?"checked":""} ${dis}> Statistik zeigen</label>
+        <label class="checkline"><input id="cmCountriesBox" type="checkbox" ${c.showCountries?"checked":""} ${dis}> Länder in der Statistik zeigen</label>
+        <label>Überschrift der Statistik<input id="cmTitle" maxlength="40" value="${esc(c.statsTitle)}" ${dis}></label>
+        <label>Bezeichnung „Gesamt“<input id="cmTotal" maxlength="30" value="${esc(c.totalLabel)}" ${dis}></label>
+        <label>Statistik-Position<select id="cmPos" ${dis}>${Object.entries(pos).map(([k,v])=>`<option value="${k}" ${c.statsPosition===k?"selected":""}>${v}</option>`).join("")}</select></label>
+        <label>Kartenkacheln (Adresse mit {z}/{x}/{y})<input id="cmTiles" maxlength="300" value="${esc(c.tileUrl)}" placeholder="${esc(d.defaultTileUrl)}" ${dis}></label>
+        <label>Quellenangabe der Karte<input id="cmAttr" maxlength="120" value="${esc(c.attribution)}" ${dis}></label>
+        <label>Nie eintragen (Twitch-Namen, mit Komma getrennt)<input id="cmExclude" value="${esc((c.excludeLogins||[]).join(", "))}" ${dis}></label>
+      </div>
+      <p><strong>Kamerafahrt</strong></p>
+      <p class="hint">Trägt sich jemand außerhalb des Ausschnitts ein (z. B. USA), fliegt die Karte immer dorthin; im Ausschnitt zoomt sie bei jedem n-ten Eintrag in dessen Region. Danach geht es zurück zur Gesamtansicht. Bei vielen Einträgen fliegt sie höchstens einmal je Pause, die übrigen erscheinen nur.</p>
+      <div class="form-grid fa-form">
+        <label class="checkline"><input id="cmFly" type="checkbox" ${c.flyEnabled?"checked":""} ${dis}> Kamerafahrt zu neuen Einträgen</label>
+        <label>Im Ausschnitt heranzoomen bei jedem … Eintrag<input id="cmFlyN" type="number" min="1" max="50" value="${c.flyEveryN}" ${dis}></label>
+        <label>Dort bleiben (Sek.)<input id="cmFlyHold" type="number" min="2" max="30" value="${c.flyHoldSeconds}" ${dis}></label>
+        <label>Nahansicht-Zoom (6–12)<input id="cmFlyZoom" type="number" min="6" max="12" value="${c.flyCloseZoom}" ${dis}></label>
+        <label>Mindestpause zwischen zwei Fahrten (Sek.)<input id="cmFlyPause" type="number" min="5" max="300" value="${c.flyCooldownSeconds}" ${dis}></label>
+      </div>
+      <p class="hint">Die Kacheln holt der Server einmal und hält sie 30 Tage vor; die OBS-Quelle lädt nur vom eigenen Server. Die Quellenangabe der Karte und „PLZ: GeoNames“ stehen klein unten rechts und sind Pflicht der Anbieter. Kacheln bisher: ${d.tiles.fetched} geholt, ${d.tiles.served} ausgeliefert${d.tiles.failed?`, ${d.tiles.failed} fehlgeschlagen`:""}.</p>
+      ${canEdit?'<div class="row wrap"><button id="cmSave">Einstellungen speichern</button></div>':""}
+    </div>`;
+  const post=async(url,body,ok)=>{try{const r=await faRequest(url,{method:"POST",body:JSON.stringify(body)});if(r?.warning)showToast(r.warning,"error",6000);else if(ok)showToast(ok,"success");renderChatMap();}catch(e){showToast(e.message,"error");}};
+  root.querySelectorAll("[data-cm-remove]").forEach(el=>el.addEventListener("click",()=>post("/api/chat-map/action",{action:"remove",uid:el.dataset.cmRemove},"Von der Karte genommen.")));
+  $("cmReload")?.addEventListener("click",()=>renderChatMap());
+  $("cmPreview")?.addEventListener("click",()=>window.open("/chat-map/overlay?test=1","_blank","noopener"));
+  $("cmReset")?.addEventListener("click",async()=>{if(await askConfirm({title:"Karte leeren",text:"Alle Einträge der aktuellen Karte werden gelöscht.",confirmLabel:"LEEREN",cancelLabel:"ABBRECHEN",danger:true}))post("/api/chat-map/action",{action:"reset"},"Karte geleert.");});
+  $("cmLoad")?.addEventListener("click",()=>{showToast("Postleitzahlen werden geladen …","success");post("/api/chat-map/action",{action:"load-postcodes"},"Postleitzahlen geladen.");});
+  $("cmSave")?.addEventListener("click",()=>{
+    const countries=[...root.querySelectorAll("[data-cm-cc]")].filter(el=>el.checked).map(el=>el.dataset.cmCc);
+    post("/api/chat-map/config",{countries,retentionHours:Number($("cmRetention").value),centerLat:Number($("cmLat").value),centerLon:Number($("cmLon").value),zoom:Number($("cmZoom").value),
+      markerSize:Number($("cmSize").value),clusterRadius:Number($("cmCluster").value),borderColor:$("cmBorder").value,clusterColor:$("cmClusterColor").value,mapDim:Number($("cmDim").value),
+      showStats:$("cmStats").checked,showCountries:$("cmCountriesBox").checked,statsTitle:$("cmTitle").value,totalLabel:$("cmTotal").value,statsPosition:$("cmPos").value,
+      tileUrl:$("cmTiles").value,attribution:$("cmAttr").value,excludeLogins:$("cmExclude").value,
+      flyEnabled:$("cmFly").checked,flyEveryN:Number($("cmFlyN").value),flyHoldSeconds:Number($("cmFlyHold").value),flyCloseZoom:Number($("cmFlyZoom").value),flyCooldownSeconds:Number($("cmFlyPause").value)},"Einstellungen gespeichert.");
+  });
+}
+
 async function renderTimetable(){
   const root=$("timetable");if(!root||!hasCapability("twitch.timetable.view"))return; // 9.34.0: eigenes Recht
   let d;try{d=await faRequest("/api/timetable");}catch(e){root.innerHTML=`<div class="card error">Programm konnte nicht geladen werden: ${esc(e.message)}</div>`;return;}

@@ -10,12 +10,15 @@ const STUBE_OVERLAY_PATH="/stubenkontrolle/overlay";
 // 9.27.0: Chat-Overlay zeigt Emotes und Abzeichen; Bilder nur vom Twitch-Bildserver, sonst wie die anderen Overlays.
 // 9.27.4: zusätzlich die Bildserver von 7TV, BetterTTV und FrankerFaceZ (nur Bilder, kein Skript).
 const CHAT_OVERLAY_PATH="/chat-overlay/overlay";
+// 9.35.0: Chat-Karte zeigt Twitch-Profilbilder; Kartenkacheln kommen vom eigenen Server.
+const CHAT_MAP_PATH="/chat-map/overlay";
 const REPORT_PATH="/csp-report";
 
 function kindForPath(pathname){
   const p=String(pathname||"");
   if(p===STUBE_OVERLAY_PATH)return "stube-overlay";
   if(p===CHAT_OVERLAY_PATH)return "chat-overlay";
+  if(p===CHAT_MAP_PATH)return "chat-map";
   return OVERLAY_PATHS.has(p)?"overlay":"app";
 }
 const FORM_ACTION="form-action 'self' https://id.twitch.tv https://discord.com";
@@ -37,8 +40,10 @@ function stubeOverlayCsp(publicBaseUrl){
   return "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'"+(ws?" "+ws:"")+"; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 }
 const CHAT_OVERLAY_ENFORCED="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: https://static-cdn.jtvnw.net https://cdn.7tv.app https://cdn.betterttv.net https://cdn.frankerfacez.com; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const CHAT_MAP_ENFORCED="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self' data: https://static-cdn.jtvnw.net; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 function cspHeaders(pathname,{publicBaseUrl=""}={}){
   const kind=kindForPath(pathname);
+  if(kind==="chat-map")return {"Content-Security-Policy":CHAT_MAP_ENFORCED};
   if(kind==="chat-overlay")return {"Content-Security-Policy":CHAT_OVERLAY_ENFORCED};
   if(kind==="stube-overlay")return {"Content-Security-Policy":stubeOverlayCsp(publicBaseUrl)};
   if(kind==="overlay")return {"Content-Security-Policy":OVERLAY_ENFORCED};
@@ -96,4 +101,4 @@ function createCspReportCollector({maxKeys=60,maxPerWindow=60,windowMs=60000,log
   }
   return {allow,record,summary};
 }
-module.exports={REPORT_PATH,STUBE_OVERLAY_PATH,CHAT_OVERLAY_PATH,CHAT_OVERLAY_ENFORCED,kindForPath,cspHeaders,wsOriginFor,stubeOverlayCsp,parseReports,signature,createCspReportCollector,APP_ENFORCED,OVERLAY_ENFORCED};
+module.exports={REPORT_PATH,STUBE_OVERLAY_PATH,CHAT_OVERLAY_PATH,CHAT_OVERLAY_ENFORCED,CHAT_MAP_PATH,CHAT_MAP_ENFORCED,kindForPath,cspHeaders,wsOriginFor,stubeOverlayCsp,parseReports,signature,createCspReportCollector,APP_ENFORCED,OVERLAY_ENFORCED};

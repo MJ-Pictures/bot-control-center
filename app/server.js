@@ -9,6 +9,7 @@ const { createSubathon } = require("./subathon");
 const { createBingo } = require("./bingo"); // 9.31.0
 const { createCredits } = require("./credits"); // 9.32.0
 const { createTimetable } = require("./timetable"); // 9.33.0
+const { createChatMap } = require("./chat-map"); // 9.35.0
 const { createFollowerAlert } = require("./follower-alert");
 const { createChatOverlay, createBadgeCache } = require("./chat-overlay");
 const accessProfiles = require("./access-profiles");
@@ -1092,6 +1093,8 @@ const PUBLIC_API_ROUTES=new Set([
   "/api/credits/public/state",
   "/api/timetable/public/state",
   "/api/timetable/public/stream",
+  "/api/chat-map/public/state",
+  "/api/chat-map/public/stream",
   "/api/followathon/public/stream",
   "/api/follower-alert/public/stream",
   "/api/follower-alert/public/state",
@@ -1372,6 +1375,7 @@ function apiCapabilityFor(pathname,method){
   if(p.startsWith("/api/subathon"))return p.includes("/public/")?null:"twitch.subathon.view";
   if(p.startsWith("/api/timetable"))return p.includes("/public/")?null:(write?"twitch.timetable.edit":"twitch.timetable.view"); // 9.34.0: eigenes Recht
   if(p.startsWith("/api/credits"))return p.includes("/public/")?null:(write?"twitch.followathon.edit":"twitch.followathon.view"); // 9.32.0 wie die übrigen Overlays
+  if(p.startsWith("/api/chat-map"))return p.includes("/public/")?null:(write?"twitch.followathon.edit":"twitch.followathon.view"); // 9.35.0 wie die übrigen Overlays
   if(p.startsWith("/api/bingo"))return p.includes("/public/")?null:(write?"twitch.bingo.edit":"twitch.bingo.view"); // 9.31.0
   if(p==="/api/follower-alert")return write?"twitch.followathon.edit":"twitch.followathon.view";
   if(p==="/api/follower-alert/test")return"twitch.followathon.edit";
@@ -1821,6 +1825,10 @@ const BACKUP_SECTIONS = {
     label:"Programm (Timetable)",
     read:()=>timetable.exportBackup()
   },
+  chatMap: { // 9.35.0
+    label:"Chat-Karte",
+    read:()=>chatMap.exportBackup()
+  },
   images: {
     label:"Bilder (Logo, Banner, Figur, Emblem)",
     read:()=>imageBackupRead()
@@ -1963,6 +1971,8 @@ function backupSummary(payload) {
         detail=`${Array.isArray(data.followathon?.events)?data.followathon.events.length:0} Followathon-Events`;
       }else if(key==="credits"){
         detail="Einstellungen des Abspanns";
+      }else if(key==="chatMap"){
+        detail="Einstellungen der Chat-Karte";
       }else if(key==="timetable"){
         detail=`${Array.isArray(data.timetable?.items)?data.timetable.items.length:0} Programmpunkte, ${Array.isArray(data.timetable?.widgets)?data.timetable.widgets.length:0} Anzeigen`;
       }else if(key==="bingo"){
@@ -2040,6 +2050,8 @@ async function restoreBackup(payload, include, actor, out={}) {
       if(!data.followathon||typeof data.followathon!=="object"||!Array.isArray(data.followathon.events))throw new Error("Followathon-Daten im Backup sind ungültig.");
     }else if(key==="credits"){
       credits.validateBackup(data.credits);
+    }else if(key==="chatMap"){
+      chatMap.validateBackup(data.chatMap);
     }else if(key==="timetable"){
       timetable.validateBackup(data.timetable);
     }else if(key==="bingo"){
@@ -2131,6 +2143,8 @@ async function restoreBackup(payload, include, actor, out={}) {
       else writeJson(FILES.followathon,fa);
     }else if(key==="credits"){
       await credits.restoreBackup(data.credits);
+    }else if(key==="chatMap"){
+      await chatMap.restoreBackup(data.chatMap);
     }else if(key==="timetable"){
       await timetable.restoreBackup(data.timetable);
     }else if(key==="bingo"){
@@ -2704,6 +2718,13 @@ twitchEvents.on("raid","Abspann",({event,metadata})=>{if(!moduleOn("credits"))re
 twitchEvents.on("chat-notice","Abspann",({event,metadata})=>{if(!moduleOn("credits"))return;return credits.handle("notice",event,metadata);});
 twitchEvents.on("chat-bits","Abspann",({event,metadata})=>{if(!moduleOn("credits"))return;return credits.handle("bits",event,metadata);});
 twitchEvents.on("stream-online","Abspann",({event,metadata})=>{if(!moduleOn("credits"))return;return credits.handle("online",event,metadata);});
+// 9.35.0: Chat-Karte. Der Twitch-Bot meldet nur Nachrichten mit Ländercode + PLZ; Profilbild über die Twitch-Schnittstelle.
+// Neuer Stream = leere Karte. Abgelaufene Einträge löscht das Modul alle 5 Minuten selbst (auch wenn es ausgeschaltet ist).
+const chatMap = createChatMap({ file: path.join(DATA_DIR,"chat-map.json"), dataDir: DATA_DIR, storage: pgStore, storageKey: "chatMap", audit, publicBaseUrl: ()=>publicBaseUrl(),
+  userAgent: `BotControlCenter/${appVersionValue()} (Chat-Karte; Kachel- und PLZ-Zwischenspeicher)`,
+  lookupUser: async uid=>{const r=await twitchAppFetch(`https://api.twitch.tv/helix/users?id=${encodeURIComponent(uid)}`);if(!r.ok)return null;const j=await r.json();return {avatar:j?.data?.[0]?.profile_image_url||null};} });
+twitchEvents.on("chat-map","Chat-Karte",({event,metadata})=>{if(!moduleOn("chatMap"))return;return chatMap.handle("entry",event,metadata);});
+twitchEvents.on("stream-online","Chat-Karte",({event,metadata})=>{if(!moduleOn("chatMap"))return;return chatMap.handle("online",event,metadata);});
 const subathonActive=()=>{try{const st=subathon.getPublicState();return st?.exists&&(st.status==="running"||st.status==="paused");}catch{return false;}};
 twitchEvents.on("subathon-subscribe","Subathon-Abo konnte nicht verarbeitet werden",({event,metadata})=>{if(!moduleOn("subathon"))return;return subathon.handleSubscribe(event,metadata);});
 twitchEvents.on("subathon-gift","Subathon-Geschenkabo konnte nicht verarbeitet werden",({event,metadata})=>{if(!moduleOn("subathon"))return;return subathon.handleGift(event,metadata);});
@@ -3717,7 +3738,7 @@ const server = http.createServer(async (req, res) => {
         discordInvite:"discord.channels.view",discordLevelPlayers:"discord.moderation.view",discordUserHistory:"discord.moderation.view",
         discordEmergency:"@admin",discordLogsAdmin:"@admin",updates:"@owner",
         socialOverview:"@owner",socialInstagram:"@owner",socialTikTok:"@owner",socialPublications:"@owner",socialSettings:"@owner",
-        followathon:"twitch.followathon.view",subathon:"twitch.subathon.view",bingo:"twitch.bingo.view",credits:"twitch.followathon.view",timetable:"twitch.timetable.view",clips:"twitch.clips.view",giveaway:"twitch.giveaway.view",
+        followathon:"twitch.followathon.view",subathon:"twitch.subathon.view",bingo:"twitch.bingo.view",credits:"twitch.followathon.view",chatMap:"twitch.followathon.view",timetable:"twitch.timetable.view",clips:"twitch.clips.view",giveaway:"twitch.giveaway.view",
         moderation:"twitch.moderation.view",blocked:"twitch.blocked.view",discordOverview:"discord.dashboard.view",
         discordChannels:"discord.channels.view",discordRoles:"discord.roles.view",discordMembers:"discord.members.view",
         discordChannelTimes:"discord.channel-times.view",discordWelcome:"discord.onboarding.view",
@@ -5550,6 +5571,30 @@ const server = http.createServer(async (req, res) => {
         if(u.pathname==="/api/credits/config"&&req.method==="POST")return json(res,200,await credits.updateConfig(body,actor));
         if(u.pathname==="/api/credits/action"&&req.method==="POST")return json(res,200,await credits.action(String(body?.action||""),body,actor));
         return json(res,404,{error:"Unbekannte Abspann-Schnittstelle."});
+      }catch(e){return json(res,400,{error:e.message});}
+    }
+
+    // 9.35.0: Chat-Karte
+    if (u.pathname === "/api/chat-map/public/state" && req.method === "GET") return json(res,200,chatMap.getPublicState({test:u.searchParams.get("test")==="1"}));
+    if (u.pathname === "/api/chat-map/public/stream" && req.method === "GET") return chatMap.addSseClient(res,clientIp(req),{test:u.searchParams.get("test")==="1"});
+    if (u.pathname === "/chat-map/overlay" && req.method === "GET") return send(res,200,fs.readFileSync(path.join(PUBLIC_DIR,"chat-map-overlay.html")),"text/html; charset=utf-8");
+    if (u.pathname.startsWith("/chat-map/tiles/") && req.method === "GET") {
+      const m=/^\/chat-map\/tiles\/(\d{1,2})\/(\d{1,5})\/(\d{1,5})\.png$/.exec(u.pathname);
+      if(!m)return json(res,404,{error:"Unbekannte Kachel."});
+      const t=await chatMap.getTile(m[1],m[2],m[3]);
+      if(t.status!==200){res.writeHead(t.status,{"Cache-Control":"no-store"});return res.end();}
+      return send(res,200,t.body,t.type,{"Cache-Control":"public, max-age=86400"});
+    }
+    if (u.pathname === "/api/chat-map" || u.pathname.startsWith("/api/chat-map/")) {
+      const write=req.method!=="GET";
+      const me=requireCapability(req,res,write?"twitch.followathon.edit":"twitch.followathon.view"); if(!me)return;
+      const actor=me.login||me.name||"moderator";
+      try{
+        if(u.pathname==="/api/chat-map"&&req.method==="GET")return json(res,200,chatMap.getAdminState());
+        const body=write?await readBody(req):{};
+        if(u.pathname==="/api/chat-map/config"&&req.method==="POST")return json(res,200,await chatMap.updateConfig(body,actor));
+        if(u.pathname==="/api/chat-map/action"&&req.method==="POST")return json(res,200,await chatMap.action(String(body?.action||""),body,actor));
+        return json(res,404,{error:"Unbekannte Chat-Karte-Schnittstelle."});
       }catch(e){return json(res,400,{error:e.message});}
     }
 

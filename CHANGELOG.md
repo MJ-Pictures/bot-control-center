@@ -2,6 +2,16 @@
 
 Dieses Dokument wird aus `public/changelog.json` erzeugt, dem Protokoll, das auch die Oberfläche anzeigt. Die neueste Version steht oben.
 
+## 9.35.0 – 2026-12-09
+
+**Chat-Karte**
+
+- Neu: Modul „Chat-Karte“ (Live-Zentrale, standardmäßig aus). Zuschauer schreiben Ländercode und Postleitzahl in den Chat – allein oder mitten im Satz, z. B. „DE50968“, „AT 1010“ oder „Moin aus DE44879“ – und erscheinen mit ihrem Twitch-Profilbild auf einer Karte (OBS-Browserquelle /chat-map/overlay). Wer erneut schreibt, wird verschoben. Kleingeschriebene Codes zählen nur direkt angehängt („de45770“) oder als ganze Nachricht. Der Bot antwortet nicht im Chat.
+- Nahe Punkte werden zu einem Kreis mit Zahl zusammengefasst, neue Einträge springen kurz auf. Dazu eine Statistik (Gesamt und Länder). Ausschnitt, Zoom, Bildgröße, Farben, Abdunkeln und Position der Statistik sind einstellbar; Vorschau mit Beispielpunkten über ?test=1.
+- Kamerafahrt: Trägt sich jemand außerhalb des Ausschnitts ein (z. B. USA), fliegt die Karte dorthin und danach zurück zur Gesamtansicht; im Ausschnitt zoomt sie bei jedem 5. Eintrag in dessen Region. Der neue Eintrag wird dabei größer hervorgehoben. Höchstens eine Fahrt alle 15 Sekunden, damit die Karte bei vielen Einträgen ruhig bleibt; alles einstellbar oder abschaltbar.
+- Datenschutz: Jeder Stream beginnt mit einer leeren Karte, jeder Eintrag wird spätestens nach 16 Stunden gelöscht (auch ohne neuen Stream). Öffentlich sind nur Profilbild und Lage des PLZ-Gebiets; Name und Postleitzahl sieht nur das Control Center. Einzelne Einträge lassen sich entfernen, bestimmte Namen ausschließen.
+- Postleitzahlen stammen von GeoNames (CC BY 4.0) und werden je Land einmal auf den Server geladen; Kartenkacheln (Standard OpenStreetMap) holt der Server einmal und hält sie 30 Tage vor. Die OBS-Quelle lädt nur vom eigenen Server (Profilbilder vom Twitch-Bildserver).
+
 ## 9.34.1 – 2026-12-07
 
 **Kanalzeiten: Sammelmeldung im Log**
