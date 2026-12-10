@@ -1,6 +1,15 @@
 {
   "versions": [
     {
+      "version": "9.36.1",
+      "date": "2026-12-10",
+      "title": "Chat-Karte: Laufleiste",
+      "changes": [
+        "Chat-Karte: neue Laufleiste unten im Overlay mit Anleitung und Datenschutz-Hinweis. Standardtext: „Trag dich auf der Karte ein: Ländercode und Postleitzahl in den Chat, z. B. DE50968. Freiwillig – gezeigt wird nur dein Profilbild und dein Postleitzahl-Gebiet, nach spätestens 16 Stunden ist alles gelöscht.“",
+        "Text, Geschwindigkeit, Schrift- und Hintergrundfarbe unter Live-Zentrale → Chat-Karte einstellbar; abschaltbar. Quellenangabe und Statistik unten rücken über die Leiste. Bei bestehenden Installationen ist die Laufleiste nach dem Update sofort mit dem Standardtext an."
+      ]
+    },
+    {
       "version": "9.36.0",
       "date": "2026-12-10",
       "title": "Mitglieder-Karte für Discord",

@@ -23,9 +23,16 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 #stats .r{display:flex;justify-content:space-between;gap:18px;padding:6px 16px}
 #stats .r.tot{background:rgba(0,0,0,.06);margin:8px;border-radius:8px}
 #stats .sub{text-align:center;padding:6px 0 2px;color:#666;font-size:17px}
+/* 9.36.1: Laufleiste unten (Anleitung + Datenschutz). Zwei Kopien des Textes laufen nahtlos hintereinander. */
+#ticker{position:absolute;left:0;right:0;bottom:0;height:var(--th,58px);overflow:hidden;background:var(--tbg,#1f2a1a);color:var(--tfg,#fff);font-size:28px;line-height:var(--th,58px);white-space:nowrap;z-index:6;box-shadow:0 -2px 10px rgba(0,0,0,.35)}
+#ticker .track{display:inline-block;will-change:transform;animation:tick var(--tdur,30s) linear infinite}
+#ticker .track span{display:inline-block;padding-right:120px}
+@keyframes tick{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+#map.has-ticker #attr{bottom:var(--th,58px)}
+#map.has-ticker #stats.bottom-left,#map.has-ticker #stats.bottom-right{bottom:calc(var(--th,58px) + 24px)}
 #attr{position:absolute;right:0;bottom:0;padding:2px 8px;background:rgba(255,255,255,.75);color:#333;font:12px Arial,Helvetica,sans-serif}
 #offline{position:fixed;top:6px;left:50%;transform:translateX(-50%);padding:4px 8px;border-radius:6px;background:rgba(120,0,0,.8);color:#fff;font-size:13px;display:none}
 .hidden{display:none!important}
 </style></head><body><div id="offline">VERBINDUNG UNTERBROCHEN</div>
-<div id="map" class="hidden"><div id="tiles"></div><div id="shade"></div><div id="marks"></div><div id="stats" class="hidden"></div><div id="attr"></div></div>
+<div id="map" class="hidden"><div id="tiles"></div><div id="shade"></div><div id="marks"></div><div id="stats" class="hidden"></div><div id="attr"></div><div id="ticker" class="hidden"><div class="track"><span></span><span></span></div></div></div>
 <script src="/chat-map-overlay.js"></script></body></html>

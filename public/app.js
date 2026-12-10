@@ -6966,6 +6966,15 @@ async function renderChatMap(){
         <label>Quellenangabe der Karte<input id="cmAttr" maxlength="120" value="${esc(c.attribution)}" ${dis}></label>
         <label>Nie eintragen (Twitch-Namen, mit Komma getrennt)<input id="cmExclude" value="${esc((c.excludeLogins||[]).join(", "))}" ${dis}></label>
       </div>
+      <p><strong>Laufleiste</strong></p>
+      <p class="hint">Läuft unten durch das Overlay: wie man sich einträgt und was mit den Daten passiert. Leerer Text blendet sie aus.</p>
+      <div class="form-grid fa-form">
+        <label class="checkline"><input id="cmTicker" type="checkbox" ${c.tickerEnabled?"checked":""} ${dis}> Laufleiste zeigen</label>
+        <label>Text<textarea id="cmTickerText" rows="3" maxlength="400" ${dis}>${esc(c.tickerText||"")}</textarea></label>
+        <label>Geschwindigkeit (Pixel je Sekunde, 30–400)<input id="cmTickerSpeed" type="number" min="30" max="400" value="${c.tickerSpeed}" ${dis}></label>
+        <label>Schriftfarbe<input id="cmTickerColor" type="color" value="${esc(c.tickerColor)}" ${dis}></label>
+        <label>Hintergrund<input id="cmTickerBg" type="color" value="${esc(c.tickerBackground)}" ${dis}></label>
+      </div>
       <p><strong>Kamerafahrt</strong></p>
       <p class="hint">Trägt sich jemand außerhalb des Ausschnitts ein (z. B. USA), fliegt die Karte immer dorthin; im Ausschnitt zoomt sie bei jedem n-ten Eintrag in dessen Region. Danach geht es zurück zur Gesamtansicht. Bei vielen Einträgen fliegt sie höchstens einmal je Pause, die übrigen erscheinen nur.</p>
       <div class="form-grid fa-form">
@@ -6990,7 +6999,8 @@ async function renderChatMap(){
       markerSize:Number($("cmSize").value),clusterRadius:Number($("cmCluster").value),borderColor:$("cmBorder").value,clusterColor:$("cmClusterColor").value,mapDim:Number($("cmDim").value),
       showStats:$("cmStats").checked,showCountries:$("cmCountriesBox").checked,statsTitle:$("cmTitle").value,totalLabel:$("cmTotal").value,statsPosition:$("cmPos").value,
       tileUrl:$("cmTiles").value,attribution:$("cmAttr").value,excludeLogins:$("cmExclude").value,
-      flyEnabled:$("cmFly").checked,flyEveryN:Number($("cmFlyN").value),flyHoldSeconds:Number($("cmFlyHold").value),flyCloseZoom:Number($("cmFlyZoom").value),flyCooldownSeconds:Number($("cmFlyPause").value)},"Einstellungen gespeichert.");
+      flyEnabled:$("cmFly").checked,flyEveryN:Number($("cmFlyN").value),flyHoldSeconds:Number($("cmFlyHold").value),flyCloseZoom:Number($("cmFlyZoom").value),flyCooldownSeconds:Number($("cmFlyPause").value),
+      tickerEnabled:$("cmTicker").checked,tickerText:$("cmTickerText").value,tickerSpeed:Number($("cmTickerSpeed").value),tickerColor:$("cmTickerColor").value,tickerBackground:$("cmTickerBg").value},"Einstellungen gespeichert.");
   });
 }
 

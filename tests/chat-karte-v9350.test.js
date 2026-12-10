@@ -97,7 +97,7 @@ test("Öffentlicher Zustand: keine PLZ, kein Name, kein Login; Statistik nach L�
   const p = map.getPublicState();
   assert.equal(p.stats.total, 3);
   assert.deepEqual(p.stats.countries, [["DE", 2], ["AT", 1]]);
-  const raw = JSON.stringify(p);
+  const raw = JSON.stringify({ ...p, ticker: null }); // 9.36.1: der Beispieltext der Laufleiste nennt „DE50968“ – das ist keine Eintragung
   for (const bad of ["50968", "44879", "User21", "user21", "Köln", "\"21\""]) assert.ok(!raw.includes(bad), bad);
   assert.equal(p.entries[0].i, "U");
   assert.equal(p.tiles, "/chat-map/tiles/{z}/{x}/{y}.png");
@@ -203,4 +203,23 @@ test("Kamerafahrt: Einstellungen, Zoombereich und Angaben im öffentlichen Zusta
   assert.match(js, /\+\+nearCount % \(state\.fly\.everyN \|\| 5\) === 0/, "im Ausschnitt: jeder n-te");
   assert.match(js, /Date\.now\(\) - lastFlightAt < \(state\.fly\.cooldownSeconds \|\| 15\) \* 1000/, "Mindestpause");
   assert.match(js, /await animate\(home\(\), FLY_MS\)/, "zurück zur Gesamtansicht");
+});
+
+test("9.36.1 Laufleiste: Standardtext mit Anleitung und Datenschutz, einstellbar, im Overlay nahtlos", async () => {
+  const { map } = make();
+  const { DEFAULT_TICKER } = require("../app/chat-map");
+  let t = map.getPublicState().ticker;
+  assert.equal(t.enabled, true); assert.equal(t.text, DEFAULT_TICKER);
+  assert.match(DEFAULT_TICKER, /DE50968/); assert.match(DEFAULT_TICKER, /Freiwillig/); assert.match(DEFAULT_TICKER, /16 Stunden/);
+  const st = await map.updateConfig({ tickerSpeed: 9999, tickerColor: "rot", tickerText: "  Hallo   Welt ", tickerBackground: "#000000" }, "mario");
+  assert.deepEqual([st.config.tickerSpeed, st.config.tickerColor, st.config.tickerText, st.config.tickerBackground], [400, "#ffffff", "Hallo Welt", "#000000"]);
+  await map.updateConfig({ tickerText: "" }, "mario");
+  assert.equal(map.getPublicState().ticker.enabled, false, "leer = aus");
+  await map.updateConfig({ tickerText: "x", tickerEnabled: false }, "mario");
+  assert.equal(map.getPublicState().ticker.enabled, false);
+  const html = rd("public/chat-map-overlay.html"), js = rd("public/chat-map-overlay.js");
+  assert.match(html, /<div id="ticker" class="hidden"><div class="track"><span><\/span><span><\/span><\/div><\/div>/);
+  assert.match(html, /@keyframes tick\{from\{transform:translateX\(0\)\}to\{transform:translateX\(-50%\)\}\}/);
+  assert.match(js, /paint\(\);\n  paintTicker\(\);/, "erst Karte zeigen, dann Breite messen");
+  assert.match(rd("public/app.js"), /tickerEnabled:\$\("cmTicker"\)\.checked,tickerText:\$\("cmTickerText"\)\.value/);
 });

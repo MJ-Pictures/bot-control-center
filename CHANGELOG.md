@@ -2,6 +2,13 @@
 
 Dieses Dokument wird aus `public/changelog.json` erzeugt, dem Protokoll, das auch die Oberfläche anzeigt. Die neueste Version steht oben.
 
+## 9.36.1 – 2026-12-10
+
+**Chat-Karte: Laufleiste**
+
+- Chat-Karte: neue Laufleiste unten im Overlay mit Anleitung und Datenschutz-Hinweis. Standardtext: „Trag dich auf der Karte ein: Ländercode und Postleitzahl in den Chat, z. B. DE50968. Freiwillig – gezeigt wird nur dein Profilbild und dein Postleitzahl-Gebiet, nach spätestens 16 Stunden ist alles gelöscht.“
+- Text, Geschwindigkeit, Schrift- und Hintergrundfarbe unter Live-Zentrale → Chat-Karte einstellbar; abschaltbar. Quellenangabe und Statistik unten rücken über die Leiste. Bei bestehenden Installationen ist die Laufleiste nach dem Update sofort mit dem Standardtext an.
+
 ## 9.36.0 – 2026-12-10
 
 **Mitglieder-Karte für Discord**

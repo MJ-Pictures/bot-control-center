@@ -100,6 +100,19 @@ function paintStats() {
   box.innerHTML = `${st.statsTitle ? `<div class="h">${esc(st.statsTitle)}</div>` : ""}<div class="r tot"><span>${esc(st.totalLabel || "Gesamt")}</span><span>${s.total}</span></div>`
     + (st.showCountries && s.countries.length ? `<div class="sub">Länder</div>${s.countries.slice(0, 12).map(([cc, n]) => `<div class="r"><span>${esc(cc)}</span><span>${n}</span></div>`).join("")}` : "");
 }
+// 9.36.1: Laufleiste. Dauer aus Textbreite und Geschwindigkeit (Pixel je Sekunde); nur neu setzen, wenn sich etwas ändert.
+let tickerKey = "";
+function paintTicker() {
+  const t = state?.ticker || {}, box = $("ticker"), on = !!(t.enabled && t.text);
+  $("map").classList.toggle("has-ticker", on); box.classList.toggle("hidden", !on);
+  if (!on) { tickerKey = ""; return; }
+  root.setProperty("--tbg", t.background || "#1f2a1a"); root.setProperty("--tfg", t.color || "#ffffff");
+  const key = `${t.text}|${t.speed}`; if (key === tickerKey) return; tickerKey = key;
+  box.querySelectorAll(".track span").forEach(sp => { sp.textContent = t.text; });
+  const track = box.querySelector(".track"), half = track.scrollWidth / 2 || 1000;
+  root.setProperty("--tdur", `${Math.max(5, half / Math.max(30, t.speed || 120)).toFixed(1)}s`);
+  track.style.animation = "none"; void track.offsetWidth; track.style.animation = ""; // neu starten
+}
 function paint() {
   if (!state || state.enabled === false || !state.exists) { $("map").classList.add("hidden"); return; }
   $("map").classList.remove("hidden");
@@ -162,6 +175,7 @@ function update(s) {
   if (hk !== homeKey) { homeKey = hk; if (!flight) cam = home(); }
   paintStats(); $("attr").textContent = state.attribution || "";
   paint();
+  paintTicker(); // nach paint(), damit die Karte sichtbar ist und die Textbreite stimmt
   if (fresh.length) considerNew(fresh);
   if (test && !demoTimer && s.fly?.enabled) startDemo();
 }

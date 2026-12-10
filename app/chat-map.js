@@ -14,6 +14,7 @@ const { COUNTRY_RULES, COUNTRY_NAMES, DEFAULT_COUNTRIES, parseGeonamesText, read
 const MAX_RETENTION_HOURS = 16;
 const POSITIONS = Object.freeze(["top-left", "top-right", "bottom-left", "bottom-right"]);
 const DEFAULT_TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const DEFAULT_TICKER = "Trag dich auf der Karte ein: Ländercode und Postleitzahl in den Chat, z. B. DE50968. Freiwillig – gezeigt wird nur dein Profilbild und dein Postleitzahl-Gebiet, nach spätestens 16 Stunden ist alles gelöscht.";
 const DEFAULT_CONFIG = Object.freeze({
   countries: DEFAULT_COUNTRIES, retentionHours: MAX_RETENTION_HOURS,
   centerLat: 51.2, centerLon: 10.4, zoom: 6,
@@ -22,7 +23,9 @@ const DEFAULT_CONFIG = Object.freeze({
   tileUrl: DEFAULT_TILE_URL, attribution: "© OpenStreetMap-Mitwirkende", excludeLogins: [],
   // Kamerafahrt (Mario, 09.12.2026): Einträge außerhalb des Ausschnitts immer anfliegen, im Ausschnitt jeden n-ten;
   // danach zurück zur Gesamtansicht. Höchstens eine Fahrt je Pause, damit die Karte bei vielen Einträgen ruhig bleibt.
-  flyEnabled: true, flyEveryN: 5, flyHoldSeconds: 6, flyCloseZoom: 9, flyCooldownSeconds: 15
+  flyEnabled: true, flyEveryN: 5, flyHoldSeconds: 6, flyCloseZoom: 9, flyCooldownSeconds: 15,
+  // 9.36.1: Laufleiste unten im Overlay mit Anleitung und Datenschutz-Hinweis (Mario, 10.12.2026).
+  tickerEnabled: true, tickerText: DEFAULT_TICKER, tickerSpeed: 120, tickerColor: "#ffffff", tickerBackground: "#1f2a1a"
 });
 // Zoombereich, den das Overlay (und damit der Kachel-Zwischenspeicher) nutzen darf.
 function zoomRange(c) {
@@ -76,7 +79,9 @@ function createChatMap({ file, dataDir, storage = null, storageKey = "chatMap", 
       attribution: text(x.attribution, 120) || DEFAULT_CONFIG.attribution,
       excludeLogins: [...new Set((Array.isArray(x.excludeLogins) ? x.excludeLogins : String(x.excludeLogins || "").split(/[\s,;]+/)).map(login).filter(Boolean))].slice(0, 100),
       flyEnabled: x.flyEnabled !== false, flyEveryN: clampInt(x.flyEveryN, 1, 50, 5), flyHoldSeconds: clampInt(x.flyHoldSeconds, 2, 30, 6),
-      flyCloseZoom: clampInt(x.flyCloseZoom, 6, 12, 9), flyCooldownSeconds: clampInt(x.flyCooldownSeconds, 5, 300, 15)
+      flyCloseZoom: clampInt(x.flyCloseZoom, 6, 12, 9), flyCooldownSeconds: clampInt(x.flyCooldownSeconds, 5, 300, 15),
+      tickerEnabled: x.tickerEnabled !== false, tickerText: text(x.tickerText, 400), tickerSpeed: clampInt(x.tickerSpeed, 30, 400, 120),
+      tickerColor: color(x.tickerColor, DEFAULT_CONFIG.tickerColor), tickerBackground: color(x.tickerBackground, DEFAULT_CONFIG.tickerBackground)
     };
   }
   const defaults = () => ({ schema: 1, config: normalizeConfig({}), session: newSession("install"), entries: [], seen: {} });
@@ -210,6 +215,7 @@ function createChatMap({ file, dataDir, storage = null, storageKey = "chatMap", 
       exists: true, sessionId: s.session.id, entries: list,
       stats: { total: list.length, countries: Object.entries(byCountry).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])) },
       view: { lat: c.centerLat, lon: c.centerLon, zoom: c.zoom, minZoom: zoomRange(c).min, maxZoom: zoomRange(c).max, farZoom: zoomRange(c).far },
+      ticker: { enabled: c.tickerEnabled && !!c.tickerText, text: c.tickerText, speed: c.tickerSpeed, color: c.tickerColor, background: c.tickerBackground },
       fly: { enabled: c.flyEnabled, everyN: c.flyEveryN, holdSeconds: c.flyHoldSeconds, closeZoom: Math.min(zoomRange(c).max, c.flyCloseZoom), cooldownSeconds: c.flyCooldownSeconds },
       style: { markerSize: c.markerSize, clusterRadius: c.clusterRadius, borderColor: c.borderColor, clusterColor: c.clusterColor, mapDim: c.mapDim,
         showStats: c.showStats, statsTitle: c.statsTitle, totalLabel: c.totalLabel, showCountries: c.showCountries, statsPosition: c.statsPosition },
@@ -341,4 +347,4 @@ function createChatMap({ file, dataDir, storage = null, storageKey = "chatMap", 
   return { handle, getPublicState, getAdminState, updateConfig, action, addSseClient, getTile, purge, loadCountry, exportBackup, validateBackup, restoreBackup, readState: read, tileUrlOk };
 }
 
-module.exports = { createChatMap, DEFAULT_CONFIG, MAX_RETENTION_HOURS, DEFAULT_TILE_URL, zoomRange };
+module.exports = { createChatMap, DEFAULT_CONFIG, MAX_RETENTION_HOURS, DEFAULT_TILE_URL, DEFAULT_TICKER, zoomRange };
