@@ -878,6 +878,7 @@ const CONFIRM_PRESETS={
   publish:{title:"Veröffentlichen bestätigen",confirmLabel:"VERÖFFENTLICHEN",danger:true},
   unpublish:{title:"Zurücknehmen bestätigen",confirmLabel:"ZURÜCKNEHMEN",danger:false},
   revert:{title:"Zurücknehmen bestätigen",confirmLabel:"ZURÜCKNEHMEN",danger:true},
+  remove:{title:"Entfernen bestätigen",confirmLabel:"ENTFERNEN",danger:true},
   reset:{title:"Zurücksetzen bestätigen",confirmLabel:"ZURÜCKSETZEN",danger:true},
   refund:{title:"Erstatten bestätigen",confirmLabel:"ERSTATTEN",danger:false},
   regenerate:{title:"Neu erzeugen bestätigen",confirmLabel:"ERZEUGEN",danger:true}
@@ -2704,7 +2705,7 @@ async function renderActivity(){
   $("activity").innerHTML=`<div class="title"><div><h2>${platform==="discord"?"Discord":"Twitch"} · Activity Board</h2><p class="hint">Änderungen und Aktionen der gewählten Plattform. Login-Ereignisse bleiben unter Administration → Login-Protokoll.</p></div><button id="activityRefreshBtn" type="button">Aktualisieren</button></div><div class="activity-filters"><select id="activityUserFilter"><option value="">Alle Benutzer</option></select><select id="activitySectionFilter"><option value="">Alle Bereiche</option></select><select id="activityActionFilter"><option value="">Alle Aktionen</option></select></div><p class="hint">Maximal 100 Änderungen pro Seite.</p><div id="activityList">Lade …</div><div id="activityPager" class="activity-pager"></div>`;
   let page=1;
   const sectionNames={commands:"Commands",timers:"Timer",greetings:"Begrüßungen",blockedWords:"Verbotene Wörter",autoReplies:"Auto-Replies",events:"Community",modules:"Module",moderation:"Moderation",giveaway:"Gewinnspiel",clips:"Clips",team:"Team",stubenkontrolle:gameName(),users:"Benutzerverwaltung",backup:"Backup / Restore",eventProfiles:"Event-Profile","discord.statistics":"Discord Statistik","discord.moderation":"Discord Moderation"};
-  const actionNames={"item.created":"angelegt","item.updated":"geändert","item.deleted":"gelöscht","event.updated":"geändert","module.enabled":"Modul eingeschaltet","module.disabled":"Modul ausgeschaltet","word-filter.platform.enabled":"Wortfilter für Plattform eingeschaltet","word-filter.platform.disabled":"Wortfilter für Plattform ausgeschaltet","moderation.field.updated":"Moderation geändert","watchtime.corrected":"Watchtime korrigiert","watchtime.reset":"Watchtime zurückgesetzt","giveaway.created":"Gewinnspiel erstellt","giveaway.started":"Gewinnspiel gestartet","giveaway.drawn":"Gewinner gezogen","giveaway.ended":"Gewinnspiel beendet","clip.shared":"Clip geteilt","clip.share.failed":"Clip-Teilen fehlgeschlagen","user.capabilities.updated":"Benutzerrechte geändert","account.discord.linked":"Discord verknüpft","account.discord.unlinked.self":"Discord-Verknüpfung gelöst","account.discord.unlinked.admin":"Discord-Verknüpfung administrativ gelöst","discord.announcement.delivered":"Ankündigung geteilt","discord.announcements.config":"Ankündigungen geändert","discord.announcements.test":"Ankündigung getestet","discord.member.role":"Discord-Rolle geändert","discord.access.apply":"Discord-Zugriffsrechte angewendet","discord.moderation.config":"Moderation geändert","discord.moderation.unban":"Ban aufgehoben","discord.moderation.untimeout":"Timeout aufgehoben","discord.moderation.user-reset":"Eskalation zurückgesetzt","access.denied":"Zugriff verweigert","backup.exported":"Backup exportiert","backup.restored":"Backup wiederhergestellt","system.restart.requested":"Bot-Neustart angefordert"};
+  const actionNames={"item.created":"angelegt","item.updated":"geändert","item.deleted":"gelöscht","event.updated":"geändert","module.enabled":"Modul eingeschaltet","module.disabled":"Modul ausgeschaltet","word-filter.platform.enabled":"Wortfilter für Plattform eingeschaltet","word-filter.platform.disabled":"Wortfilter für Plattform ausgeschaltet","moderation.field.updated":"Moderation geändert","watchtime.corrected":"Watchtime korrigiert","watchtime.reset":"Watchtime zurückgesetzt","giveaway.created":"Gewinnspiel erstellt","giveaway.started":"Gewinnspiel gestartet","giveaway.drawn":"Gewinner gezogen","giveaway.ended":"Gewinnspiel beendet","giveaway.entry.removed":"Teilnehmer aus dem Lostopf entfernt","giveaway.rules.updated":"Ziehungsregeln geändert","giveaway.remove-entries.enabled":"Entfernen von Teilnehmenden erlaubt","giveaway.remove-entries.disabled":"Entfernen von Teilnehmenden ausgeschaltet","clip.shared":"Clip geteilt","clip.share.failed":"Clip-Teilen fehlgeschlagen","user.capabilities.updated":"Benutzerrechte geändert","account.discord.linked":"Discord verknüpft","account.discord.unlinked.self":"Discord-Verknüpfung gelöst","account.discord.unlinked.admin":"Discord-Verknüpfung administrativ gelöst","discord.announcement.delivered":"Ankündigung geteilt","discord.announcements.config":"Ankündigungen geändert","discord.announcements.test":"Ankündigung getestet","discord.member.role":"Discord-Rolle geändert","discord.access.apply":"Discord-Zugriffsrechte angewendet","discord.moderation.config":"Moderation geändert","discord.moderation.unban":"Ban aufgehoben","discord.moderation.untimeout":"Timeout aufgehoben","discord.moderation.user-reset":"Eskalation zurückgesetzt","access.denied":"Zugriff verweigert","backup.exported":"Backup exportiert","backup.restored":"Backup wiederhergestellt","system.restart.requested":"Bot-Neustart angefordert"};
   const refill=(id,values,empty,fn=x=>x)=>{const el=$(id),cur=el.value;el.innerHTML=`<option value="">${empty}</option>${(values||[]).map(x=>`<option value="${esc(x)}">${esc(fn(x))}</option>`).join("")}`;if((values||[]).includes(cur))el.value=cur;};
   const load=async()=>{
     const q=new URLSearchParams({type:"changes",platform,page:String(page),pageSize:"100"}),user=$("activityUserFilter").value,section=$("activitySectionFilter").value,action=$("activityActionFilter").value;
@@ -2902,6 +2903,13 @@ function moduleEnabledUi(id){return settings?.modules?.[id]===true;}
 async function renderModules(){
   const root=$("modules");if(!root)return;
   if(!isGlobalAdmin()){root.innerHTML=`<div class="card">Keine Berechtigung für Module.</div>`;return;}
+  let moduleOptions={giveaway:{allowRemoveEntries:false}};
+  try{const r=await fetch("/api/admin/modules/options",{cache:"no-store"});if(r.ok)moduleOptions=await r.json();}catch{}
+  const moduleGiveawayOptionsHtml=()=>`
+      <div class="card module-options" data-module-options="giveaway">
+        <label class="moderation-check"><input id="moduleGiveawayAllowRemove" type="checkbox" ${moduleOptions.giveaway?.allowRemoveEntries?"checked":""}> Gewinnspiel: Teilnehmende per ✕ aus dem Lostopf entfernen erlauben</label>
+        <p class="hint">Standard: aus. Eingeschaltet erscheint in der Teilnehmerliste ein kleines ✕ (nur für Personen mit dem Recht, Gewinnspiele zu bearbeiten). Entfernte Personen können im selben Gewinnspiel nicht erneut teilnehmen; jede Entfernung steht im Protokoll.</p>
+      </div>`;
   root.innerHTML=`<div class="title"><div><h2>Administration · Module</h2><p class="hint">Hier werden Module ein- und ausgeschaltet. Ein ausgeschaltetes Modul ist in der Oberfläche nirgends sichtbar und läuft nicht. Die zusätzlichen Schalter auf den Einstellungsseiten der Module bleiben bestehen.</p></div></div><div id="moduleList" class="module-list">Lade …</div>`;
   const draw=modules=>{
     const list=$("moduleList");if(!list)return;
@@ -2911,12 +2919,24 @@ async function renderModules(){
         <div class="module-info"><h3>${esc(m.label)}</h3><p class="hint">${esc(m.description)}</p>
           <p class="hint module-state">${m.enabled?"Eingeschaltet":"Ausgeschaltet"}${m.runsIn?` · läuft in: ${esc(m.runsIn)}`:""}${m.critical?` · <strong class="module-critical">Schutzfunktion</strong>`:""}</p></div>
         <label class="module-switch"><input type="checkbox" role="switch" data-module-toggle="${esc(m.id)}" ${m.enabled?"checked":""} aria-label="Modul ${esc(m.label)} ein- oder ausschalten"><span class="module-slider" aria-hidden="true"></span></label>
-      </div>`;
+      </div>${m.id==="giveaway"&&m.enabled?moduleGiveawayOptionsHtml():""}`;
     const sections=[["twitch","Twitch"],["discord","Discord"],["both","Twitch und Discord"]].map(([key,title])=>{
       const rows=modules.filter(m=>(m.platform||"twitch")===key);
       return rows.length?`<h3 class="module-group-title">${esc(title)}</h3>${rows.map(card).join("")}`:"";
     }).join("");
     list.innerHTML=sections||`<div class="card">Keine abschaltbaren Module vorhanden.</div>`;
+    // 9.37.0: Zusatzoption Gewinnspiel – Teilnehmende per X entfernen (Standard aus).
+    $("moduleGiveawayAllowRemove")?.addEventListener("change",async e=>{
+      const box=e.target,want=box.checked;box.disabled=true;
+      try{
+        const r=await fetch("/api/admin/modules/options",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:"giveaway",allowRemoveEntries:want})});
+        const d=await r.json().catch(()=>({}));
+        if(!r.ok)throw new Error(d.error||"Option konnte nicht gespeichert werden.");
+        moduleOptions.giveaway=d.giveaway;
+        showToast(want?"Entfernen von Teilnehmenden erlaubt.":"Entfernen von Teilnehmenden ausgeschaltet.");
+      }catch(err){box.checked=!want;showToast(err.message,"error");}
+      box.disabled=false;
+    });
     list.querySelectorAll("[data-module-toggle]").forEach(box=>box.addEventListener("change",async()=>{
       const mod=modules.find(x=>x.id===box.dataset.moduleToggle),want=box.checked;
       if(!mod)return;
@@ -3372,7 +3392,7 @@ function stopGiveawayPolling(){
   }
 }
 
-function showGiveawayWinnerModal(winner, number, remaining){
+function showGiveawayWinnerModal(winner, number, remaining, pool){
   document.getElementById("giveawayWinnerModal")?.remove();
   const modal=document.createElement("div");
   modal.id="giveawayWinnerModal";
@@ -3383,6 +3403,7 @@ function showGiveawayWinnerModal(winner, number, remaining){
       <h3>Gewinner #${Number(number||1)}</h3>
       <div class="giveaway-winner-name">@${esc(winner?.name||winner?.login||"unbekannt")}</div>
       <p class="hint">${Number(remaining||0)} weitere mögliche Gewinner im Lostopf.</p>
+      ${pool==="recent"?`<p class="hint">Alle ohne kürzlichen Gewinn waren schon gezogen – deshalb kam jetzt ein früherer Gewinner an die Reihe.</p>`:""}
       <button type="button" id="giveawayWinnerClose">Schließen</button>
     </div>`;
   document.body.appendChild(modal);
@@ -3395,6 +3416,47 @@ function giveawayWinnersHtml(winners=[]){
   if(!winners.length) return `<p class="hint">Noch kein Gewinner gezogen.</p>`;
   return `<div class="giveaway-winner-list">${winners.map((w,i)=>`
     <div><span>#${i+1}</span><strong>@${esc(w.name||w.login)}</strong></div>`).join("")}</div>`;
+}
+
+// 9.37.0: Teilnehmerliste mit Kennzeichnung früherer Gewinner (nachrangig) und optionalem X zum Entfernen.
+function giveawayEntriesHtml(entries=[],winners=[],ctx={}){
+  if(!entries.length) return `<p class="hint">Noch niemand im Lostopf.</p>`;
+  const winIds=new Set(winners.map(w=>String(w.userId||"")));
+  const recent=ctx.recentIds instanceof Set?ctx.recentIds:new Set();
+  const n=Number(ctx.lastGiveaways)||0;
+  return `<div class="giveaway-entry-list">${entries.map(x=>{
+    const id=String(x.userId||""),isRecent=recent.has(id)&&!winIds.has(id);
+    const title=isRecent?` title="Hat in den letzten ${n} Gewinnspielen gewonnen – wird nachrangig gezogen."`:"";
+    const removeBtn=ctx.canRemove&&!winIds.has(id)
+      ?`<button type="button" class="giveaway-entry-remove" data-giveaway-remove="${esc(id)}" data-giveaway-remove-name="${esc(x.name||x.login)}" title="Aus dem Lostopf entfernen" aria-label="@${esc(x.name||x.login)} aus dem Lostopf entfernen">✕</button>`:"";
+    return `<span class="${isRecent?"giveaway-entry-recent":""}"${title}>${x.isVip?"💎 ":""}${isRecent?"↓ ":""}@${esc(x.name||x.login)}${removeBtn}</span>`;
+  }).join("")}</div>`;
+}
+function giveawayRemovedHtml(g){
+  const removed=Object.values(g?.removed||{});
+  return removed.length?`<p class="hint giveaway-removed">Entfernt (können nicht erneut teilnehmen): ${removed.map(r=>`@${esc(r.name||r.login)}`).join(", ")}</p>`:"";
+}
+function giveawayRulesCardHtml(options,canEdit){
+  const rw=options?.recentWinners||{enabled:false,lastGiveaways:3};
+  const dis=canEdit?"":"disabled";
+  return `
+    <div class="card giveaway-rules">
+      <h3>Ziehungsregeln</h3>
+      <p class="hint">Gezogen wird rein zufällig: Jede Person ist genau einmal im Lostopf, alle haben dieselbe Chance – auch VIPs bekommen keinen Bonus.</p>
+      <label class="moderation-check"><input id="giveawayRecentEnabled" type="checkbox" ${rw.enabled?"checked":""} ${dis}> Frühere Gewinner nachrangig ziehen</label>
+      <label class="giveaway-rules-n">Gilt für Gewinner der letzten <input id="giveawayRecentN" type="number" min="1" max="20" step="1" value="${Number(rw.lastGiveaways)||3}" ${dis}> Gewinnspiele</label>
+      <p class="hint">Wer kürzlich gewonnen hat, bleibt im Lostopf, wird aber erst gezogen, wenn alle anderen schon gezogen wurden (in der Liste mit ↓ markiert). Nach dieser Anzahl weiterer Gewinnspiele zählt die Person wieder ganz normal. Gilt sofort, auch für ein laufendes Gewinnspiel.</p>
+      <button id="giveawayRulesSave" type="button" ${dis}>Ziehungsregeln speichern</button>
+    </div>`;
+}
+function bindGiveawayRules(after){
+  $("giveawayRulesSave")?.addEventListener("click",async()=>{
+    const rr=await fetch("/api/giveaway/rules",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({recentWinners:{enabled:!!$("giveawayRecentEnabled")?.checked,lastGiveaways:Number($("giveawayRecentN")?.value)||3}})});
+    const jj=await rr.json().catch(()=>({}));
+    if(!rr.ok) return showToast(jj.error||"Ziehungsregeln konnten nicht gespeichert werden.","error");
+    showToast("Ziehungsregeln gespeichert.");
+    if(after) await after();
+  });
 }
 
 
@@ -3787,6 +3849,7 @@ async function renderGiveaway(){
         <button id="giveawayCreateBtn" type="button" ${canEdit?"":"disabled"}>Gewinnspiel vorbereiten</button>
       </div>
 
+      ${giveawayRulesCardHtml(data.options,canEdit)}
       ${renderGiveawayHistory(data.history||[])}
     `;
 
@@ -3821,6 +3884,7 @@ async function renderGiveaway(){
     });
 
     $("giveawayRefresh")?.addEventListener("click",renderGiveaway);
+    bindGiveawayRules(renderGiveaway);
     return;
   }
 
@@ -3829,6 +3893,8 @@ async function renderGiveaway(){
   const winnerIds=new Set(winners.map(w=>String(w.userId||"")));
   const remaining=entries.filter(x=>!winnerIds.has(String(x.userId||""))).length;
   const status=g.active?"LÄUFT":"VORBEREITET";
+  // 9.37.0: X nur, wenn in der Administration erlaubt und Recht zum Bearbeiten vorhanden.
+  const entryCtx=d=>({canRemove:canEdit&&!!d.options?.allowRemoveEntries&&!d.current?.endedAt,recentIds:new Set((d.recentWinnerIds||[]).map(String)),lastGiveaways:d.options?.recentWinners?.lastGiveaways});
 
   root.innerHTML=`
     <div class="title">
@@ -3875,11 +3941,8 @@ async function renderGiveaway(){
       <div class="giveaway-live-grid">
         <div class="giveaway-entries">
           <span class="fieldlabel">Teilnehmende</span>
-          <div id="giveawayEntriesBox">
-            ${entries.length
-              ? `<div class="giveaway-entry-list">${entries.map(x=>`<span>${x.isVip?"💎 ":""}@${esc(x.name||x.login)}</span>`).join("")}</div>`
-              : `<p class="hint">Noch niemand im Lostopf.</p>`}
-          </div>
+          <div id="giveawayEntriesBox">${giveawayEntriesHtml(entries,winners,entryCtx(data))}</div>
+          <div id="giveawayRemovedBox">${giveawayRemovedHtml(g)}</div>
         </div>
 
         <div class="giveaway-winners">
@@ -3890,10 +3953,26 @@ async function renderGiveaway(){
       </div>
     </div>
 
+    ${giveawayRulesCardHtml(data.options,canEdit)}
     ${renderGiveawayHistory(data.history||[])}
   `;
 
   $("giveawayRefresh")?.addEventListener("click",renderGiveaway);
+  bindGiveawayRules(renderGiveaway);
+
+  // 9.37.0: Entfernen per X (Ereignisdelegation, weil die Liste alle 5 s neu gezeichnet wird).
+  $("giveawayEntriesBox")?.addEventListener("click",async e=>{
+    const btn=e.target.closest("[data-giveaway-remove]");
+    if(!btn) return;
+    const name=btn.dataset.giveawayRemoveName||"";
+    if(!(await askAs("remove",`@${name} aus dem Lostopf entfernen? Die Person kann in diesem Gewinnspiel nicht erneut teilnehmen.`))) return;
+    btn.disabled=true;
+    const rr=await fetch("/api/giveaway/entries/remove",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({userId:btn.dataset.giveawayRemove})});
+    const jj=await rr.json().catch(()=>({}));
+    if(!rr.ok){btn.disabled=false;return showToast(jj.error||"Entfernen fehlgeschlagen.","error");}
+    showToast(`@${name} wurde aus dem Lostopf entfernt.`);
+    await refreshLiveGiveawayStatus();
+  });
 
   $("giveawaySaveOptionsBtn")?.addEventListener("click",async()=>{
     const rr=await fetch("/api/giveaway/options",{
@@ -3930,7 +4009,7 @@ async function renderGiveaway(){
       return alert(jj.error||"Auslosung fehlgeschlagen.");
     }
 
-    showGiveawayWinnerModal(jj.winner,jj.winnerNumber,jj.remaining);
+    showGiveawayWinnerModal(jj.winner,jj.winnerNumber,jj.remaining,jj.pool);
     await refreshLiveGiveawayStatus();
   });
 
@@ -3964,9 +4043,9 @@ async function renderGiveaway(){
       const drawBtn=$("giveawayDrawBtn");
 
       if(countEl) countEl.textContent=String(freshEntries.length);
-      if(entriesBox) entriesBox.innerHTML=freshEntries.length
-        ? `<div class="giveaway-entry-list">${freshEntries.map(x=>`<span>${x.isVip?"💎 ":""}@${esc(x.name||x.login)}</span>`).join("")}</div>`
-        : `<p class="hint">Noch niemand im Lostopf.</p>`;
+      if(entriesBox) entriesBox.innerHTML=giveawayEntriesHtml(freshEntries,freshWinners,entryCtx(fresh));
+      const removedBox=$("giveawayRemovedBox");
+      if(removedBox) removedBox.innerHTML=giveawayRemovedHtml(fg);
       if(winnersBox) winnersBox.innerHTML=giveawayWinnersHtml(freshWinners);
       if(remainingEl) remainingEl.textContent=`${freshRemaining} weitere mögliche Gewinner.`;
       if(drawBtn) drawBtn.disabled=!canEdit || freshRemaining<1;

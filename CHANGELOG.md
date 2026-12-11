@@ -2,6 +2,14 @@
 
 Dieses Dokument wird aus `public/changelog.json` erzeugt, dem Protokoll, das auch die Oberfläche anzeigt. Die neueste Version steht oben.
 
+## 9.37.0 – 2026-12-11
+
+**Gewinnspiel: frühere Gewinner nachrangig, Teilnehmende entfernen**
+
+- Gewinnspiel → neue Karte „Ziehungsregeln“: Frühere Gewinner nachrangig ziehen (standardmäßig aus). Wer in den letzten N Gewinnspielen (einstellbar 1–20, Standard 3) gewonnen hat, bleibt im Lostopf, wird aber erst gezogen, wenn alle anderen schon gezogen wurden – nicht für ewig: nach N weiteren Gewinnspielen zählt die Person wieder normal. Betroffene sind in der Teilnehmerliste mit ↓ markiert.
+- Administration → Module → Gewinnspiel: neue Option „Teilnehmende per ✕ aus dem Lostopf entfernen erlauben“ (standardmäßig aus). Entfernte Personen können im selben Gewinnspiel nicht erneut teilnehmen, gezogene Gewinner lassen sich nicht entfernen; jede Entfernung steht im Protokoll.
+- Klarstellung in der Oberfläche: Gezogen wird weiterhin gleichverteilt mit kryptografischem Zufall, jede Person zählt genau einmal – VIPs haben keinen Bonus.
+
 ## 9.36.1 – 2026-12-10
 
 **Chat-Karte: Laufleiste**

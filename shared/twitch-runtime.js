@@ -803,6 +803,8 @@ function maybeJoinGiveaway(ev, messageText) {
 
   const userId = String(ev.chatter_user_id || "");
   if (!userId || g.entries?.[userId]) return false;
+  // 9.37.0: per X entfernte Personen bleiben für dieses Gewinnspiel draußen (still, ohne Protokolleintrag je Nachricht).
+  if (g.removed && typeof g.removed === "object" && g.removed[userId]) return false;
 
   // Ausschlüsse sind getrennt. VIP ist ausdrücklich nicht gleich Moderator.
   if (g.excludeBroadcaster && isBroadcasterMessage(ev)) {

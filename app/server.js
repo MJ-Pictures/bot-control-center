@@ -555,6 +555,7 @@ const {
 // Eine gesetzte, aber ungültige Adresse beendet den Start (ein Tippfehler soll nicht unbemerkt bleiben).
 const { parseInternalBaseUrl } = require("/shared/internal-url");
 const twitchLink = require("/shared/twitch-link");
+const giveawayDraw = require("/shared/giveaway-draw"); // 9.37.0: Ziehungsregeln, Teilnehmende entfernen
 const TWITCH_SERVICE_DEFAULT_URL = "http://twitch:3002";
 const TWITCH_SERVICE_URL = (() => {
   const raw = String(process.env.TWITCH_SERVICE_URL || "").trim();
@@ -1334,6 +1335,11 @@ function validateProfileInput(body,current){
 }
 
 const prepareSettingsFull=settings=>{prepareSettings(settings);normalizeLurkSettings(settings);normalizeModuleSettings(settings);normalizeWordFilterActive(settings);return settings;};
+// 9.37.0: Gewinnspiel-Optionen (settings.giveawayOptions). Nicht Teil des allgemeinen Speicherns (/api/settings),
+// sondern nur über /api/giveaway/rules und /api/admin/modules/options änderbar.
+function readGiveawayOptions(){const current=readJson(FILES.settings,DEFAULT_SETTINGS);return giveawayDraw.normalizeGiveawayOptions(current.giveawayOptions);}
+function writeGiveawayOptions(mutator){const current=readJson(FILES.settings,DEFAULT_SETTINGS);prepareSettingsFull(current);const opts=giveawayDraw.normalizeGiveawayOptions(current.giveawayOptions);mutator(opts);current.giveawayOptions=giveawayDraw.normalizeGiveawayOptions(opts);writeJson(FILES.settings,current);return current.giveawayOptions;}
+function giveawayRecentIds(state,opts){return opts.recentWinners.enabled?giveawayDraw.recentWinnerIds(state.history,opts.recentWinners.lastGiveaways,state.current?.id):new Set();}
 function filteredSettingsForUser(current,user){
   const out=JSON.parse(JSON.stringify(DEFAULT_SETTINGS));prepareSettingsFull(out);
   out.modules=JSON.parse(JSON.stringify(current.modules||out.modules));
@@ -3974,6 +3980,20 @@ const server = http.createServer(async (req, res) => {
       }
       return json(res,200,{ok:true,changed:result.changed,modules:brandModules(describeModules(current))});
     }
+    // 9.37.0: Zusatzoptionen einzelner Module in der Administration (derzeit: Gewinnspiel – Teilnehmende entfernen).
+    if (u.pathname === "/api/admin/modules/options" && req.method === "GET") {
+      const me=requireGlobalAdmin(req,res);if(!me)return;
+      return json(res,200,{giveaway:{allowRemoveEntries:readGiveawayOptions().allowRemoveEntries}});
+    }
+    if (u.pathname === "/api/admin/modules/options" && req.method === "PUT") {
+      const me=requireGlobalAdmin(req,res);if(!me)return;
+      const body=await readBody(req);
+      if(body?.id!=="giveaway"||typeof body?.allowRemoveEntries!=="boolean")return json(res,400,{error:"Ungültige Option."});
+      const before=readGiveawayOptions().allowRemoveEntries;
+      const after=writeGiveawayOptions(o=>{o.allowRemoveEntries=body.allowRemoveEntries;});
+      if(before!==after.allowRemoveEntries)audit(me.login||me.discordUsername||me.name||"admin","giveaway.remove-entries."+(after.allowRemoveEntries?"enabled":"disabled"),{section:"giveaway",before,after:after.allowRemoveEntries});
+      return json(res,200,{ok:true,giveaway:{allowRemoveEntries:after.allowRemoveEntries}});
+    }
     if (u.pathname === "/api/admin/login-logs" && req.method === "GET") {
       const me=requireGlobalAdmin(req,res);if(!me)return;
       return json(res,200,queryAuthLog({page:Number(u.searchParams.get("page")||1),pageSize:100,platform:String(u.searchParams.get("platform")||""),result:String(u.searchParams.get("result")||""),search:String(u.searchParams.get("search")||"")}));
@@ -4296,10 +4316,49 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === "/api/giveaway" && req.method === "GET") {
       const me = requireUser(req,res); if (!me) return;
       const state = readGiveawayState();
+      const options = readGiveawayOptions();
       return json(res,200,{
         current:publicGiveaway(state.current),
-        history:(state.history || []).slice(-10).reverse().map(publicGiveaway)
+        history:(state.history || []).slice(-10).reverse().map(publicGiveaway),
+        options,
+        recentWinnerIds:[...giveawayRecentIds(state,options)]
       });
+    }
+
+    // 9.37.0: Ziehungsregel „Frühere Gewinner nachrangig“ (Seite Gewinnspiel, Recht twitch.giveaway.edit).
+    if (u.pathname === "/api/giveaway/rules" && req.method === "PUT") {
+      const me = requireCapability(req,res,"twitch.giveaway.edit"); if (!me) return;
+      const body = await readBody(req);
+      const before = readGiveawayOptions();
+      const after = writeGiveawayOptions(o=>{
+        if (typeof body?.recentWinners?.enabled === "boolean") o.recentWinners.enabled = body.recentWinners.enabled;
+        if (body?.recentWinners?.lastGiveaways !== undefined) o.recentWinners.lastGiveaways = body.recentWinners.lastGiveaways;
+      });
+      audit(me.login,"giveaway.rules.updated",{section:"giveaway",before:before.recentWinners,after:after.recentWinners});
+      return json(res,200,{ok:true,options:after});
+    }
+
+    // 9.37.0: Teilnehmende per X entfernen – nur wenn in Administration → Module erlaubt (Standard aus).
+    if (u.pathname === "/api/giveaway/entries/remove" && req.method === "POST") {
+      const me = requireCapability(req,res,"twitch.giveaway.edit"); if (!me) return;
+      if (!readGiveawayOptions().allowRemoveEntries) return json(res,403,{error:"Das Entfernen von Teilnehmenden ist in der Administration ausgeschaltet."});
+      const body = await readBody(req);
+      const userId = String(body?.userId || "").trim();
+      if (!userId) return json(res,400,{error:"Keine Person angegeben."});
+      const state = readGiveawayState();
+      const g = state.current;
+      if (!g) return json(res,404,{error:"Kein Gewinnspiel vorhanden."});
+      if (g.endedAt) return json(res,409,{error:"Das Gewinnspiel ist bereits beendet."});
+      const entry = g.entries?.[userId];
+      if (!entry) return json(res,404,{error:"Diese Person ist nicht (mehr) im Lostopf."});
+      if (giveawayDraw.winnersOf(g).some(w=>String(w?.userId||"")===userId)) return json(res,409,{error:"Bereits gezogene Gewinner können nicht entfernt werden."});
+      delete g.entries[userId];
+      g.removed = g.removed && typeof g.removed === "object" && !Array.isArray(g.removed) ? g.removed : {};
+      g.removed[userId] = {userId,login:entry.login||"",name:entry.name||entry.login||"",removedBy:me.login||null,removedAt:new Date().toISOString()};
+      g.updatedAt = new Date().toISOString();
+      writeGiveawayState(state);
+      audit(me.login,"giveaway.entry.removed",{section:"giveaway",giveawayId:g.id,title:g.title||null,user:entry.login,userId});
+      return json(res,200,{ok:true,current:publicGiveaway(g)});
     }
 
     if (u.pathname === "/api/giveaway/create" && req.method === "POST") {
@@ -4399,6 +4458,7 @@ const server = http.createServer(async (req, res) => {
       g.active = true;
       g.startedAt = new Date().toISOString();
       g.entries = {};
+      g.removed = {}; // 9.37.0
       g.winners = [];
       g.winner = null;
       writeGiveawayState(state);
@@ -4434,7 +4494,10 @@ const server = http.createServer(async (req, res) => {
           : "Noch keine Teilnehmer im Lostopf."});
       }
 
-      const winner = eligible[crypto.randomInt(eligible.length)];
+      // 9.37.0: gleichverteilt (crypto.randomInt); optional frühere Gewinner nachrangig.
+      const drawOptions = readGiveawayOptions();
+      const pick = giveawayDraw.pickGiveawayWinner(eligible,{recentIds:giveawayRecentIds(state,drawOptions)});
+      const winner = pick.winner;
       g.winners.push(winner);
       g.winner = winner; // Abwärtskompatibilität / zuletzt gezogener Gewinner
       g.updatedAt = new Date().toISOString();
@@ -4451,7 +4514,9 @@ const server = http.createServer(async (req, res) => {
         winner:winner.login,
         winnerUserId:winner.userId,
         winnerNumber,
-        remaining:eligible.length - 1
+        remaining:eligible.length - 1,
+        pool:pick.pool,
+        deprioritized:pick.deprioritized
       });
 
       return json(res,200,{
@@ -4459,7 +4524,8 @@ const server = http.createServer(async (req, res) => {
         current:publicGiveaway(g),
         winner,
         winnerNumber,
-        remaining:eligible.length - 1
+        remaining:eligible.length - 1,
+        pool:pick.pool
       });
     }
 

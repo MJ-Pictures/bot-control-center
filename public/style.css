@@ -649,6 +649,14 @@ nav button,button{background:#e7ebef;color:#18212b}
   padding:4px 8px;
   font-size:.8rem;
 }
+/* 9.37.0: frühere Gewinner (nachrangig) und Entfernen per X */
+.giveaway-entry-list span.giveaway-entry-recent{opacity:.6;border-style:dashed}
+.giveaway-entry-remove{all:unset;cursor:pointer;margin-left:6px;padding:0 3px;border-radius:50%;font-size:.75rem;line-height:1;color:var(--muted)}
+.giveaway-entry-remove:hover,.giveaway-entry-remove:focus-visible{color:#e15b5b;background:rgba(225,91,91,.15);outline:none}
+.giveaway-removed{margin-top:8px}
+.giveaway-rules-n{display:flex;align-items:center;gap:8px;margin:8px 0}
+.giveaway-rules-n input{width:70px}
+.module-options{margin-top:-6px;padding-top:10px;padding-bottom:10px}
 .giveaway-history{display:flex;flex-direction:column}
 .giveaway-history-row{
   display:grid;
