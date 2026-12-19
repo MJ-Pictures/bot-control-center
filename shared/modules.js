@@ -170,13 +170,16 @@ const MODULES = Object.freeze([
   Object.freeze({
     id: "channelRewards",
     label: "Kanalpunkte",
-    description: "Kanalpunkte-Belohnungen im Control Center anlegen, ändern, ein- und ausschalten und löschen; Kosten je Belohnung festlegen (Live-Zentrale → Kanalpunkte).",
+    description: "Kanalpunkte-Belohnungen im Control Center anlegen, ändern, ein- und ausschalten und löschen; Kosten je Belohnung festlegen. Bei Einlösung: Alert im OBS-Overlay und Aufgabenliste mit „erledigt“ und „ablehnen“ (Live-Zentrale → Kanalpunkte).",
     platform: "twitch",
     defaultEnabled: false,
     requires: Object.freeze([]),
     tabs: Object.freeze(["channelRewards"]),
     apiPrefixes: Object.freeze(["/api/rewards"]),
-    offNote: "Die Belohnungen bleiben bei Twitch bestehen, so wie sie zuletzt eingestellt waren (sie lassen sich dann nur nicht mehr im Control Center ändern). Das Twitch-Recht „Kanalpunkte verwalten“ wird beim nächsten Neuverbinden des Kanal-Kontos nicht mehr angefordert.",
+    overlayPages: Object.freeze(["/rewards/overlay"]),
+    publicStates: Object.freeze(["/api/rewards/public/state"]),
+    publicStreams: Object.freeze(["/api/rewards/public/stream"]),
+    offNote: "Die Belohnungen bleiben bei Twitch bestehen, so wie sie zuletzt eingestellt waren (sie lassen sich dann nur nicht mehr im Control Center ändern). Einlösungen werden nicht mehr eingeblendet und nicht mehr in die Aufgabenliste übernommen; die Zuordnung je Belohnung bleibt gespeichert. Ausschalten ist nicht möglich, solange Aufgaben offen sind. Das Twitch-Recht „Kanalpunkte verwalten“ wird beim nächsten Neuverbinden des Kanal-Kontos nicht mehr angefordert.",
     runsIn: "Weboberfläche (Twitch-Aufrufe laufen über den Twitch-Bot)"
   }),
   Object.freeze({

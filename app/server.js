@@ -11,6 +11,7 @@ const { createCredits } = require("./credits"); // 9.32.0
 const { createTimetable } = require("./timetable"); // 9.33.0
 const { createChatMap } = require("./chat-map"); // 9.35.0
 const { createFollowerAlert } = require("./follower-alert");
+const { createRewardActions } = require("./reward-actions");   // 9.38.1
 const { createChatOverlay, createBadgeCache } = require("./chat-overlay");
 const accessProfiles = require("./access-profiles");
 const { createEmoteCache } = require("./chat-emotes");
@@ -643,6 +644,15 @@ stubenkontrolle.ensureFile();
 twitchEvents.registerChatCommands(STUBENKONTROLLE_CHAT_COMMANDS,"Stubenkontrolle",(ev,msg)=>moduleOn("stubenkontrolle")?stubenkontrolle.handleChat(ev,msg):false);
 // 9.11.0: Die vier anpassbaren Spielbefehle (Runde, Kontostand, Rangliste, Hilfe) kommen aus dem Installationsprofil.
 twitchEvents.registerDynamicChatCommands(()=>Object.values(installationProfile().game.commands),"Stubenkontrolle",(ev,msg)=>moduleOn("stubenkontrolle")?stubenkontrolle.handleChat(ev,msg):false);
+// 9.38.1: Kanalpunkte-Einlösungen → Alert-Overlay und Aufgabenliste (Modul „Kanalpunkte“). setStatus/fetchOpen laufen über den Twitch-Bot.
+const rewardActions=createRewardActions({
+  read:()=>readJson(FILES.rewardActions,{}),
+  write:value=>writeJson(FILES.rewardActions,value),
+  setStatus:async(rewardId,id,outcome,actor)=>await twitchRuntime.rewardsRedemptionStatus(rewardId,id,outcome,actor),
+  fetchOpen:async rewardId=>await twitchRuntime.rewardsOpenRedemptions(rewardId),
+  audit:(actor,action,detail)=>audit(actor||"system",action,{section:"rewards",...detail})
+});
+twitchEvents.on("chat-redeem","Kanalpunkte-Aktionen",payload=>{if(!moduleOn("channelRewards"))return;return rewardActions.handleRedeem(payload);});
 twitchEvents.on("follow","Follower-Alert",({event})=>{if(!moduleOn("followerAlert"))return;return followerAlert.handleFollow(event);}); // 9.2.0: Modulschalter
 // 9.27.0: Chat-Overlay (Modulschalter). Nachrichten, gesendete Bot-Nachrichten und Löschereignisse kommen vom Twitch-Bot.
 twitchEvents.on("chat","Chat-Overlay",payload=>{if(!moduleOn("chatOverlay"))return;return chatOverlay.handleChat(payload);});
@@ -661,6 +671,7 @@ const MODULE_BUSY_CHECKS={
   giveaway:()=>{try{return readGiveawayState()?.current?.active?"Ein Gewinnspiel läuft noch. Bitte erst beenden, dann das Modul ausschalten.":null;}catch{return null;}},
   // 9.3.0 (followathon/stubenkontrolle werden später im Code erzeugt; Aufruf erst beim Schalten)
   followathon:()=>{try{const st=followathon.getPublicState();return st?.exists&&(st.status==="running"||st.status==="paused")?"Ein Followathon läuft oder ist pausiert. Bitte erst beenden, dann das Modul ausschalten.":null;}catch{return null;}},
+  channelRewards:()=>{try{const n=rewardActions.openCount();return n>0?`Es gibt noch ${n} offene Aufgabe${n===1?"":"n"} aus Kanalpunkte-Einlösungen. Bitte erst erledigen oder ablehnen, dann das Modul ausschalten.`:null;}catch{return null;}}, // 9.38.1
   bingo:()=>{try{return bingo.isRunning()?"Ein Stream-Bingo läuft. Bitte erst beenden, dann das Modul ausschalten.":null;}catch{return null;}}, // 9.31.0
   subathon:()=>{try{const st=subathon.getPublicState();return st?.exists&&(st.status==="running"||st.status==="paused")?"Ein Subathon läuft oder ist pausiert. Bitte erst beenden, dann das Modul ausschalten.":null;}catch{return null;}},
   stubenkontrolle:()=>{try{const r=stubenkontrolle.summary()?.activeRound;return r&&(r.status==="open"||r.status==="control")?`Eine Runde ${(()=>{try{return installationProfile().game.name;}catch{return "des Spiels";}})()} läuft noch. Bitte erst abwarten, dann das Modul ausschalten.`:null;}catch{return null;}}
@@ -1102,6 +1113,8 @@ const PUBLIC_API_ROUTES=new Set([
   "/api/followathon/public/stream",
   "/api/follower-alert/public/stream",
   "/api/follower-alert/public/state",
+  "/api/rewards/public/stream",
+  "/api/rewards/public/state",
   "/api/chat-overlay/public/stream",
   "/api/chat-overlay/public/state"
 ]);
@@ -5602,6 +5615,10 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === "/stubenkontrolle/overlay" && req.method === "GET") {
       return send(res,200,fs.readFileSync(path.join(PUBLIC_DIR,"stubenkontrolle-overlay.html")),"text/html; charset=utf-8",{"Cache-Control":"no-cache"});
     }
+    // 9.38.1: Alert-Overlay für Kanalpunkte-Einlösungen (öffentlich, ohne Daten außer der laufenden Meldung)
+    if (u.pathname === "/rewards/overlay" && req.method === "GET") return send(res,200,fs.readFileSync(path.join(PUBLIC_DIR,"reward-alert-overlay.html")),"text/html; charset=utf-8");
+    if (u.pathname === "/api/rewards/public/state" && req.method === "GET") return json(res,200,{enabled:moduleOn("channelRewards")});
+    if (u.pathname === "/api/rewards/public/stream" && req.method === "GET") return rewardActions.addSseClient(res,req,clientIp(req));
     if (u.pathname === "/follower-alert/overlay" && req.method === "GET") {
       return send(res,200,fs.readFileSync(path.join(PUBLIC_DIR,"follower-alert-overlay.html")),"text/html; charset=utf-8");
     }
@@ -5748,7 +5765,18 @@ const server = http.createServer(async (req, res) => {
         const body=write?await readBody(req):{};
         if(u.pathname==="/api/rewards/create"&&req.method==="POST")return json(res,200,await twitchRuntime.rewardsCreate(body,actor));
         if(u.pathname==="/api/rewards/update"&&req.method==="POST")return json(res,200,await twitchRuntime.rewardsUpdate(String(body?.id||""),body?.changes||{},actor));
-        if(u.pathname==="/api/rewards/delete"&&req.method==="POST")return json(res,200,await twitchRuntime.rewardsDelete(String(body?.id||""),actor));
+        if(u.pathname==="/api/rewards/delete"&&req.method==="POST"){const out=await twitchRuntime.rewardsDelete(String(body?.id||""),actor);rewardActions.removeRule(String(body?.id||""));return json(res,200,out);}
+        // 9.38.1: Zuordnung je Belohnung, Aufgabenliste, Alert-Overlay
+        if(u.pathname==="/api/rewards/actions"&&req.method==="GET")return json(res,200,{...rewardActions.view(),overlayUrl:publicBaseUrl()?`${publicBaseUrl()}/rewards/overlay`:"/rewards/overlay"});
+        if(u.pathname==="/api/rewards/rule"&&req.method==="POST"){rewardActions.setRule(body?.rewardId,body);audit(actor,"rewards.rule.set",{section:"rewards",rewardId:String(body?.rewardId||"").slice(0,64),alert:body?.alert===true,task:body?.task===true});return json(res,200,rewardActions.view());}
+        if(u.pathname==="/api/rewards/task"&&req.method==="POST"){
+          const action=String(body?.action||"");
+          if(action==="dismiss")return json(res,200,rewardActions.dismiss(body?.id,actor));
+          return json(res,200,await rewardActions.resolve(body?.id,action==="done"?"done":action==="rejected"?"rejected":"",actor));
+        }
+        if(u.pathname==="/api/rewards/sync"&&req.method==="POST")return json(res,200,await rewardActions.syncOpen(actor));
+        if(u.pathname==="/api/rewards/alert-config"&&req.method==="POST"){rewardActions.configure(body);return json(res,200,rewardActions.view());}
+        if(u.pathname==="/api/rewards/alert-test"&&req.method==="POST"){rewardActions.test(body?.userName||textsPublic().testName);return json(res,200,{ok:true});}
         return json(res,404,{error:"Unbekannte Kanalpunkte-Schnittstelle."});
       }catch(e){return json(res,e.unreachable?503:400,{error:e.message});}   // nie 401/403 an den Browser: das würde als abgelaufene Sitzung gelten
     }

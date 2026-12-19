@@ -8822,6 +8822,7 @@ function chRewardStatusText(r){return !r.enabled?"aus":r.paused?"pausiert":!r.in
 async function renderChannelRewards(){
   const root=$("channelRewards");if(!root||!hasCapability("twitch.rewards.view"))return;
   let data;try{data=await faRequest("/api/rewards");}catch(e){root.innerHTML=`<div class="card error">Kanalpunkte konnten nicht geladen werden: ${esc(e.message)}</div>`;return;}
+  let act=null;try{act=await faRequest("/api/rewards/actions");}catch{}   // 9.38.1
   const canEdit=hasCapability("twitch.rewards.edit"),st=data.status||{},list=data.rewards||[],mine=list.filter(r=>r.manageable),other=list.filter(r=>!r.manageable),limit=data.limit||50;
   const head=`<div class="title"><div><h2>Kanalpunkte</h2><p class="hint">Belohnungen für Kanalpunkte direkt im Control Center anlegen und verwalten. Die <strong>Kosten</strong> legst du hier je Belohnung fest. Twitch erlaubt Änderungen nur an Belohnungen, die das Control Center selbst angelegt hat; bei Twitch von Hand angelegte siehst du unten nur zur Ansicht und kannst sie als verwaltete Belohnung neu anlegen. „Meine Nachricht hervorheben“ und andere automatische Belohnungen bleiben bei Twitch.</p></div></div>`;
   if(!st.hasToken||!st.hasScope){
@@ -8833,6 +8834,7 @@ async function renderChannelRewards(){
   const table=(arr,managed,empty)=>arr.length?`<table><thead><tr><th>Belohnung</th><th>Kosten</th><th>Einstellung</th><th></th></tr></thead><tbody>${rows(arr,managed)}</tbody></table>`:`<p class="hint">${empty}</p>`;
   root.innerHTML=head+`
     <div class="card"><h3>Vom Control Center verwaltet (${mine.length})</h3>${table(mine,true,"Noch keine. Lege unten die erste Belohnung an.")}<p class="hint">Bei Twitch gibt es höchstens ${limit} Belohnungen (aktive und ausgeschaltete zusammen); aktuell ${list.length}.</p></div>
+    ${rwActionCards(mine,act,canEdit)}
     <div class="card"><h3 id="rwFormTitle">Neue Belohnung</h3>
       <input type="hidden" id="rwId" value="">
       <div class="grid">
@@ -8850,6 +8852,7 @@ async function renderChannelRewards(){
       ${canEdit?`<div class="row wrap"><button id="rwSave">Anlegen</button><button id="rwReset" class="secondary">Formular leeren</button></div>`:""}
     </div>
     <div class="card"><h3>Bei Twitch angelegt – nur Ansicht (${other.length})</h3>${table(other,false,"Keine.")}<p class="hint">Diese lassen sich nicht vom Control Center ändern. „Hier neu anlegen“ übernimmt die Werte in das Formular; die alte Belohnung schaltest du danach im Twitch-Dashboard aus. Die Kanalpunkte der Zuschauer bleiben dabei erhalten.</p></div>`;
+  bindRewardActions(root,act,canEdit);
   if(!canEdit)return;
   const f=id=>$(id);
   const fill=(r,editing)=>{f("rwId").value=editing?r.id:"";f("rwTitle").value=r.title||"";f("rwCost").value=r.cost||500;f("rwPrompt").value=r.prompt||"";f("rwColor").value=/^#[0-9A-Fa-f]{6}$/.test(r.color||"")?r.color:"#9147FF";
@@ -8865,4 +8868,62 @@ async function renderChannelRewards(){
   root.querySelectorAll("[data-rw-copy]").forEach(el=>el.addEventListener("click",()=>fill(byId.get(el.dataset.rwCopy),false)));
   root.querySelectorAll("[data-rw-toggle]").forEach(el=>el.addEventListener("click",async()=>{const r=byId.get(el.dataset.rwToggle);const j=await chRewardPost("/api/rewards/update",{id:r.id,changes:{enabled:!r.enabled}},r.enabled?"Belohnung ausgeschaltet.":"Belohnung eingeschaltet.");if(j)renderChannelRewards();}));
   root.querySelectorAll("[data-rw-del]").forEach(el=>el.addEventListener("click",async()=>{const r=byId.get(el.dataset.rwDel);if(!await askConfirm({title:"Belohnung löschen",text:`„${r.title}“ wird bei Twitch gelöscht. Offene Einlösungen werden von Twitch zurückerstattet.`,confirmLabel:"LÖSCHEN",cancelLabel:"ABBRECHEN",danger:true}))return;const j=await chRewardPost("/api/rewards/delete",{id:r.id},"Belohnung gelöscht.");if(j)renderChannelRewards();}));
+}
+
+// 9.38.1: Einlösungen – Zuordnung je Belohnung, offene Aufgaben (erledigt/ablehnen) und Alert-Overlay.
+function rwTime(t){const d=new Date(t);return Number.isNaN(d.getTime())?"–":d.toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});}
+function rwTasksInner(act,canEdit){
+  const open=act.open||[],fin=act.finished||[];
+  const rows=open.map(t=>`<tr><td>${esc(rwTime(t.at))}</td><td><strong>${esc(t.user)}</strong></td><td>${esc(t.title)} <span class="hint">(${esc(Number(t.cost||0).toLocaleString("de-DE"))})</span></td><td>${canEdit?`<div class="row wrap"><button data-rw-task="done" data-id="${esc(t.id)}">Erledigt</button><button class="secondary" data-rw-task="rejected" data-id="${esc(t.id)}">Ablehnen (Punkte zurück)</button><button class="secondary" data-rw-task="dismiss" data-id="${esc(t.id)}" title="Nur aus dieser Liste nehmen, Twitch wird nicht informiert">Entfernen</button></div>`:""}</td></tr>`).join("");
+  const done=fin.map(t=>`<tr><td>${esc(rwTime(t.doneAt))}</td><td>${esc(t.user)}</td><td>${esc(t.title)}</td><td>${t.status==="rejected"?"abgelehnt":"erledigt"}${t.doneBy?` · ${esc(t.doneBy)}`:""}</td></tr>`).join("");
+  return `<h3>Offene Aufgaben (${open.length})</h3>
+    ${open.length?`<table><thead><tr><th>Zeit</th><th>Zuschauer</th><th>Belohnung</th><th></th></tr></thead><tbody>${rows}</tbody></table>`:`<p class="hint">Keine offenen Aufgaben.</p>`}
+    ${canEdit?`<div class="row wrap"><button class="secondary" id="rwSync">Mit Twitch abgleichen</button></div>`:""}
+    <p class="hint">„Erledigt“ meldet die Einlösung bei Twitch als erfüllt. „Ablehnen“ meldet sie als abgelehnt, Twitch erstattet dem Zuschauer die Punkte zurück. Der Abgleich holt Einlösungen nach, die kamen, als das Control Center nicht lief, und schließt solche, die du bei Twitch schon bearbeitet hast.</p>
+    ${fin.length?`<details><summary>Zuletzt bearbeitet (${fin.length})</summary><table><thead><tr><th>Zeit</th><th>Zuschauer</th><th>Belohnung</th><th>Ergebnis</th></tr></thead><tbody>${done}</tbody></table></details>`:""}`;
+}
+function rwActionCards(mine,act,canEdit,overlayWarn){
+  if(!act)return `<div class="card"><h3>Einlösungen</h3><p class="hint">Die Einstellungen für Einlösungen konnten nicht geladen werden.</p></div>`;
+  const rule=id=>act.rules[id]||act.defaultRule;
+  const rows=mine.map(r=>{const u=rule(r.id);return `<tr data-rw-rule="${esc(r.id)}"><td><strong>${esc(r.title)}</strong>${u.task&&r.skipQueue?`<div class="hint">„Sofort als erledigt markieren“ ist an: Twitch führt die Einlösung dann nicht offen, eine Aufgabe entsteht nicht.</div>`:""}</td>
+    <td><label class="checkline"><input type="checkbox" data-rwr="alert" ${u.alert?"checked":""} ${canEdit?"":"disabled"}> Alert</label></td>
+    <td><label class="checkline"><input type="checkbox" data-rwr="task" ${u.task?"checked":""} ${canEdit?"":"disabled"}> Aufgabe</label></td>
+    <td><input data-rwr="text" maxlength="80" placeholder="{user} hat „{reward}“ eingelöst" value="${esc(u.text||"")}" ${canEdit?"":"disabled"}></td>
+    <td>${canEdit?`<button class="secondary" data-rw-rulesave="${esc(r.id)}">Speichern</button>`:""}</td></tr>`;}).join("");
+  return `<div class="card"><h3>Bei Einlösung</h3>
+      ${mine.length?`<table><thead><tr><th>Belohnung</th><th></th><th></th><th>Text im Alert (optional)</th><th></th></tr></thead><tbody>${rows}</tbody></table>`:`<p class="hint">Sobald du eine Belohnung angelegt hast, stellst du hier ein, was bei einer Einlösung passiert.</p>`}
+      <p class="hint"><strong>Alert</strong> blendet eine Meldung im OBS-Overlay ein. <strong>Aufgabe</strong> legt einen Eintrag in die Liste unten; dort meldest du die Einlösung bei Twitch als erledigt oder lehnst sie ab (nur möglich, wenn bei der Belohnung „Sofort als erledigt markieren“ aus ist). Im Text kannst du <code>{user}</code>, <code>{reward}</code> und <code>{cost}</code> verwenden. Ohne gespeicherte Einstellung zeigt eine Belohnung nur den Alert. Die Eingabe des Zuschauers wird nicht gespeichert und nicht angezeigt.</p></div>
+    <div class="card" id="rwTasksCard">${rwTasksInner(act,canEdit)}</div>
+    <div class="card"><h3>Alert-Overlay (OBS)</h3><p><code>${esc(act.overlayUrl||"/rewards/overlay")}</code></p>
+      <p class="hint">Als Browserquelle in OBS einfügen (empfohlen 1000 × 220, transparenter Hintergrund). Meldungen laufen nacheinander.</p>
+      <div class="row wrap"><label>Anzeigedauer in Sekunden (5 bis 20)<input id="rwDuration" type="number" min="5" max="20" step="1" value="${esc(act.config?.durationSeconds||8)}" ${canEdit?"":"disabled"}></label>
+      ${canEdit?`<button class="secondary" id="rwDurationSave">Speichern</button><button class="secondary" id="rwAlertTest">Test-Alert senden</button>`:""}</div></div>`;
+}
+function bindRewardActions(root,act,canEdit){
+  if(!act||!canEdit)return;
+  const bindTasks=()=>{
+    root.querySelectorAll("[data-rw-task]").forEach(el=>el.addEventListener("click",async()=>{
+      const action=el.dataset.rwTask,id=el.dataset.id,t=(act.open||[]).find(x=>x.id===id);if(!t)return;
+      if(action==="rejected"&&!await askConfirm({title:"Einlösung ablehnen",text:`„${t.title}“ von ${t.user} wird bei Twitch abgelehnt. Twitch erstattet ${t.cost.toLocaleString("de-DE")} Kanalpunkte zurück.`,confirmLabel:"ABLEHNEN",cancelLabel:"ABBRECHEN",danger:true}))return;
+      if(action==="dismiss"&&!await askConfirm({title:"Aus der Liste entfernen",text:"Der Eintrag verschwindet nur hier. Twitch wird nicht informiert; die Einlösung bleibt dort offen.",confirmLabel:"ENTFERNEN",cancelLabel:"ABBRECHEN"}))return;
+      el.disabled=true;
+      const j=await chRewardPost("/api/rewards/task",{id,action},action==="done"?"Als erledigt gemeldet.":action==="rejected"?"Abgelehnt, Punkte zurückerstattet.":"Aus der Liste entfernt.");
+      if(j){Object.assign(act,j);refreshTasks();}else el.disabled=false;
+    }));
+    const sync=$("rwSync");if(sync)sync.addEventListener("click",async()=>{sync.disabled=true;const j=await chRewardPost("/api/rewards/sync",{});sync.disabled=false;if(j){Object.assign(act,j);refreshTasks();const s=j.sync||{};showToast(`Abgleich fertig: ${s.added||0} neu, ${s.closed||0} geschlossen${s.failed?`, ${s.failed} Belohnung(en) nicht abrufbar`:""}.`,s.failed?"error":"success");}});
+  };
+  const refreshTasks=()=>{const c=$("rwTasksCard");if(c){c.innerHTML=rwTasksInner(act,canEdit);bindTasks();}};
+  bindTasks();
+  root.querySelectorAll("[data-rw-rulesave]").forEach(el=>el.addEventListener("click",async()=>{
+    const tr=el.closest("tr"),g=k=>tr.querySelector(`[data-rwr="${k}"]`);
+    const j=await chRewardPost("/api/rewards/rule",{rewardId:el.dataset.rwRulesave,alert:g("alert").checked,task:g("task").checked,text:g("text").value},"Einstellung gespeichert.");
+    if(j){Object.assign(act,j);}
+  }));
+  $("rwDurationSave")?.addEventListener("click",async()=>{const j=await chRewardPost("/api/rewards/alert-config",{durationSeconds:Number($("rwDuration").value)},"Anzeigedauer gespeichert.");if(j)Object.assign(act,j);});
+  $("rwAlertTest")?.addEventListener("click",()=>chRewardPost("/api/rewards/alert-test",{},"Test-Alert gesendet."));
+  if(window.__rwTimer)clearInterval(window.__rwTimer);
+  window.__rwTimer=setInterval(async()=>{
+    const pane=$("channelRewards");if(!pane||pane.classList.contains("hidden")||document.hidden)return;
+    try{const j=await faRequest("/api/rewards/actions");Object.assign(act,j);refreshTasks();}catch{}
+  },15000);
 }

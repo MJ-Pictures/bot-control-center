@@ -19,10 +19,11 @@ const CALLABLE_METHODS = Object.freeze([
   "channelId", "hasToken", "tokenPresence", "connectionStatus", "storeAuthorizedToken", "eventSubStatus",
   "sendChat", "reconcileTwitchBlockedTerms", "getFollowerPage", "messageCounterDiagnostics",
   "readDiscordBridgeState", "checkNewClips", "wordFilterChanged", "streamInfo", "findUserByLogin", "subathonStatus", "subathonEnsure",
-  "rewardsStatus", "rewardsList", "rewardsCreate", "rewardsUpdate", "rewardsDelete"   // 9.38.0
+  "rewardsStatus", "rewardsList", "rewardsCreate", "rewardsUpdate", "rewardsDelete",
+  "rewardsOpenRedemptions", "rewardsRedemptionStatus"   // 9.38.0 / 9.38.1
 ]);
 // Zeitgrenzen je Aufruf (ms). Abgleich, Clip-Prüfung und Follower-Liste sprechen selbst mit Twitch.
-const CALL_TIMEOUTS = Object.freeze({ reconcileTwitchBlockedTerms: 30000, checkNewClips: 30000, getFollowerPage: 20000, connectionStatus: 12000, sendChat: 12000, rewardsList: 20000, rewardsCreate: 15000, rewardsUpdate: 15000, rewardsDelete: 15000 });
+const CALL_TIMEOUTS = Object.freeze({ reconcileTwitchBlockedTerms: 30000, checkNewClips: 30000, getFollowerPage: 20000, connectionStatus: 12000, sendChat: 12000, rewardsList: 20000, rewardsCreate: 15000, rewardsUpdate: 15000, rewardsDelete: 15000, rewardsOpenRedemptions: 20000, rewardsRedemptionStatus: 15000 });
 const DEFAULT_CALL_TIMEOUT = 8000;
 
 function secretUsable(secret) {
@@ -133,6 +134,8 @@ function createRemoteTwitchRuntime({ baseUrl, secret, fetchImpl = (...a) => fetc
     async rewardsCreate(input, actor) { return call("rewardsCreate", [input ?? {}, actor ?? null]); },
     async rewardsUpdate(id, input, actor) { return call("rewardsUpdate", [id, input ?? {}, actor ?? null]); },
     async rewardsDelete(id, actor) { return call("rewardsDelete", [id, actor ?? null]); },
+    async rewardsOpenRedemptions(rewardId) { return call("rewardsOpenRedemptions", [rewardId]); },
+    async rewardsRedemptionStatus(rewardId, redemptionId, outcome, actor) { return call("rewardsRedemptionStatus", [rewardId, redemptionId, outcome, actor ?? null]); },
     async findUserByLogin(login) { const u = await call("findUserByLogin", [login]); return u === undefined ? null : u; },
     // Lebenszyklus: Der Twitch-Bot startet und stoppt sich selbst.
     async resolveIds() { return { ok: true, remote: true }; },

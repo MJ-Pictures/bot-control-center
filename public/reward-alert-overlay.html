@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kanalpunkte-Alert</title>
+<style>
+@font-face{font-family:"Akzidenz Grotesk Bold";src:local("Akzidenz Grotesk Bold"),local("Akzidenz-Grotesk BQ Bold"),local("Akzidenz-Grotesk Pro Bold");font-weight:700;font-display:swap}
+:root{--gold:#FAB70A}*{box-sizing:border-box}
+html,body{width:100%;height:100%;margin:0;background:transparent;overflow:hidden;font-family:"Akzidenz Grotesk Bold","Arial Black",Arial,sans-serif;font-weight:700}
+#stage{width:100%;height:100%;display:grid;place-items:center}
+/* 9.38.1: schlichte Karte im Stil der anderen Overlays; in OBS als Browserquelle mit transparentem Hintergrund */
+#card{position:relative;width:960px;height:190px;flex:none;visibility:hidden;opacity:0;transform:translateY(14px) scale(.98);transform-origin:center center;transition:opacity 450ms ease-out,transform 450ms ease-out;
+  background:linear-gradient(135deg,rgba(15,20,26,.94),rgba(28,35,44,.9));border:3px solid var(--gold);border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.45);padding:16px 36px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center}
+#card.visible{visibility:visible;opacity:1;transform:none}
+#tag{color:var(--gold);font-size:22px;letter-spacing:.22em;text-transform:uppercase;opacity:.9}
+#msg{width:100%;color:#fff;font-size:52px;line-height:1.1;text-shadow:0 2px 5px #000;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
+#cost{color:var(--gold);font-size:26px;text-shadow:0 2px 4px #000}
+@media (prefers-reduced-motion:reduce){#card{transition-duration:0ms}}
+</style></head><body>
+<div id="stage"><div id="card" aria-live="polite"><div id="tag">Kanalpunkte</div><div id="msg"></div><div id="cost"></div></div></div>
+<script src="/reward-alert-overlay.js"></script></body></html>

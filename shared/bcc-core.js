@@ -52,6 +52,7 @@ const FILES = {
   followathon: path.join(DATA_DIR, "followathon.json"),
   followerAlert: path.join(DATA_DIR, "follower-alert.json"),
   chatOverlay: path.join(DATA_DIR, "chat-overlay.json"),
+  rewardActions: path.join(DATA_DIR, "reward-actions.json"),   // 9.38.1
   accessProfiles: path.join(DATA_DIR, "access-profiles.json"),
   lurkReturn: path.join(DATA_DIR, "lurk-return.json"),
   bw: path.join(DATA_DIR, "bot-main-token.json"),
@@ -158,6 +159,7 @@ const PG_DOCUMENT_FILES = new Map([
   [FILES.followathon,"followathon"],
   [FILES.followerAlert,"follower-alert"],
   [FILES.chatOverlay,"chat-overlay"],
+  [FILES.rewardActions,"reward-actions"],
   [FILES.accessProfiles,"access-profiles"]
 ]);
 

@@ -2,6 +2,15 @@
 
 Dieses Dokument wird aus `public/changelog.json` erzeugt, dem Protokoll, das auch die Oberfläche anzeigt. Die neueste Version steht oben.
 
+## 9.38.1 – 2026-12-19
+
+**Kanalpunkte: Alert-Overlay und Aufgabenliste**
+
+- Kanalpunkte → neue Karte „Bei Einlösung“: Je Belohnung wählst du, ob eine Einlösung einen Alert im OBS-Overlay zeigt, einen Eintrag in der Aufgabenliste anlegt oder beides, und kannst den Alert-Text mit {user}, {reward} und {cost} selbst formulieren. Ohne gespeicherte Einstellung zeigt eine Belohnung nur den Alert.
+- Neues Alert-Overlay für OBS (Browserquelle /rewards/overlay, transparent): Meldungen laufen nacheinander, Anzeigedauer 5 bis 20 Sekunden einstellbar, mit Test-Knopf.
+- Neue Aufgabenliste „Offene Aufgaben“ mit den Knöpfen „Erledigt“ (meldet die Einlösung bei Twitch als erfüllt) und „Ablehnen“ (Twitch erstattet die Punkte zurück); „Entfernen“ nimmt einen Eintrag nur aus der Liste. „Mit Twitch abgleichen“ holt verpasste Einlösungen nach und schließt solche, die du bei Twitch schon bearbeitet hast. Das geht nur bei Belohnungen, die das Control Center angelegt hat und bei denen „Sofort als erledigt markieren“ aus ist.
+- Das Modul „Kanalpunkte“ lässt sich nicht ausschalten, solange Aufgaben offen sind. Die Texteingabe der Zuschauer wird weiterhin nirgends gespeichert oder angezeigt.
+
 ## 9.38.0 – 2026-12-19
 
 **Kanalpunkte: Belohnungen im Control Center verwalten**

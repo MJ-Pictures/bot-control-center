@@ -6,7 +6,7 @@ test("Jede Methode der Schnittstelle ist asynchron",()=>{
   const methods=[...facade.matchAll(/^  (async )?([A-Za-z]+)\s*[(:]/gm)].map(m=>({name:m[2],async:!!m[1]}));
   assert.ok(methods.length>=17,"Methoden gefunden: "+methods.length);
   assert.deepEqual(methods.filter(m=>!m.async).map(m=>m.name),[]);
-  assert.deepEqual(methods.map(m=>m.name).sort(),["channelId","checkNewClips","connectionStatus","eventSubStatus","findUserByLogin","getFollowerPage","hasToken","messageCounterDiagnostics","readDiscordBridgeState","reconcileTwitchBlockedTerms","resolveIds","rewardsCreate","rewardsDelete","rewardsList","rewardsStatus","rewardsUpdate","sendChat","start","stop","storeAuthorizedToken","streamInfo","subathonEnsure","subathonStatus","tokenPresence","wordFilterChanged"]);
+  assert.deepEqual(methods.map(m=>m.name).sort(),["channelId","checkNewClips","connectionStatus","eventSubStatus","findUserByLogin","getFollowerPage","hasToken","messageCounterDiagnostics","readDiscordBridgeState","reconcileTwitchBlockedTerms","resolveIds","rewardsCreate","rewardsDelete","rewardsList","rewardsOpenRedemptions","rewardsRedemptionStatus","rewardsStatus","rewardsUpdate","sendChat","start","stop","storeAuthorizedToken","streamInfo","subathonEnsure","subathonStatus","tokenPresence","wordFilterChanged"]);
 });
 test("Jeder Aufruf im Web-Kern ist mit await versehen (bis auf vier benannte Durchreichungen)",()=>{
   const lines=web.split("\n"),missing=[],passthrough=[];

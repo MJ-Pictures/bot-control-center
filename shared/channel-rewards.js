@@ -104,6 +104,35 @@ function explainTwitchError(status, raw) {
   const e = new Error(text); e.status = status >= 400 && status < 600 ? status : 502; e.detail = msg.slice(0, 300); return e;
 }
 
+
+// 9.38.1: Fehlertexte für das Erledigen/Ablehnen und Abfragen von Einlösungen (Twitch: nur UNFULFILLED, nur Belohnungen derselben Anwendung).
+function explainRedemptionError(status, raw) {
+  const msg = String(raw?.message || raw?.error || raw || "").trim();
+  let text;
+  if (status === 401) text = "Das Kanal-Konto hat das Recht „Kanalpunkte verwalten“ noch nicht. Bitte unter Administration → Twitch-Verbindungen das Kanal-Konto neu verbinden.";
+  else if (status === 403) text = "Twitch erlaubt das nur für Belohnungen, die dieses Control Center angelegt hat (und nur für Affiliates und Partner).";
+  else if (status === 404) text = "Die Einlösung ist bei Twitch nicht mehr offen (schon erledigt oder zurückgezahlt) oder die Belohnung gehört nicht zu diesem Control Center.";
+  else if (status === 429) text = "Twitch bremst gerade (zu viele Anfragen). Bitte in einer Minute erneut versuchen.";
+  else if (status === 400) text = `Twitch hat die Anfrage abgelehnt${msg ? `: ${msg.slice(0, 200)}` : "."}`;
+  else text = `Twitch antwortet mit Fehler ${status || "?"}.`;
+  const e = new Error(text); e.status = status >= 400 && status < 600 ? status : 502; e.detail = msg.slice(0, 300); return e;
+}
+
+const ID_RE = /^[A-Za-z0-9-]{8,64}$/;
+const REDEMPTION_STATUS = Object.freeze({ done: "FULFILLED", rejected: "CANCELED" });
+// Eine Einlösung aus der Twitch-Antwort; die Zuschauereingabe (user_input) wird bewusst nicht übernommen.
+function mapRedemption(x) {
+  const r = x && typeof x === "object" ? x : {};
+  return {
+    id: String(r.id || ""),
+    rewardId: String(r.reward?.id || ""),
+    title: String(r.reward?.title || "").slice(0, LIMITS.titleMax),
+    cost: Number.isFinite(Number(r.reward?.cost)) ? Number(r.reward.cost) : 0,
+    user: String(r.user_name || r.user_login || "").replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 48),
+    redeemedAt: String(r.redeemed_at || "")
+  };
+}
+
 // request(method, path, query, body) → { status, json }; path ohne Host, z. B. "channel_points/custom_rewards".
 function createRewardsApi({ request, audit = () => {} }) {
   if (typeof request !== "function") throw new Error("request fehlt.");
@@ -138,6 +167,25 @@ function createRewardsApi({ request, audit = () => {} }) {
       audit(actor, "rewards.updated", { id: rid, fields: Object.keys(body) });
       return mapReward(j?.data?.[0] || {}, true);
     },
+
+    // 9.38.1: Offene Einlösungen (Status UNFULFILLED) einer Belohnung, älteste zuerst.
+    async listOpenRedemptions(rewardId) {
+      const rid = String(rewardId || "").trim();
+      if (!ID_RE.test(rid)) throw fail("Belohnung unbekannt.");
+      const r = await request("GET", "channel_points/custom_rewards/redemptions", { reward_id: rid, status: "UNFULFILLED", first: 50, sort: "OLDEST" });
+      if (r.status < 200 || r.status >= 300) throw explainRedemptionError(r.status, r.json);
+      return (r.json?.data || []).map(mapRedemption).filter(x => x.id);
+    },
+    // 9.38.1: Einlösung erledigen (FULFILLED) oder ablehnen (CANCELED, Twitch erstattet die Punkte zurück).
+    async setRedemptionStatus(rewardId, redemptionId, outcome, actor) {
+      const rid = String(rewardId || "").trim(), id = String(redemptionId || "").trim(), status = REDEMPTION_STATUS[outcome];
+      if (!ID_RE.test(rid) || !ID_RE.test(id)) throw fail("Einlösung unbekannt.");
+      if (!status) throw fail("Status muss „erledigt“ oder „abgelehnt“ sein.");
+      const r = await request("PATCH", "channel_points/custom_rewards/redemptions", { id, reward_id: rid }, { status });
+      if (r.status < 200 || r.status >= 300) throw explainRedemptionError(r.status, r.json);
+      audit(actor, status === "FULFILLED" ? "rewards.redemption.fulfilled" : "rewards.redemption.canceled", { id, rewardId: rid });
+      return { ok: true, status };
+    },
     async remove(id, actor) {
       const rid = String(id || "").trim();
       if (!/^[A-Za-z0-9-]{8,64}$/.test(rid)) throw fail("Belohnung unbekannt.");
@@ -148,4 +196,4 @@ function createRewardsApi({ request, audit = () => {} }) {
   });
 }
 
-module.exports = { REWARD_CHANNEL_SCOPES, LIMITS, DEFAULT_COLOR, normalizeRewardInput, mapReward, explainTwitchError, createRewardsApi };
+module.exports = { REWARD_CHANNEL_SCOPES, LIMITS, DEFAULT_COLOR, REDEMPTION_STATUS, normalizeRewardInput, mapReward, mapRedemption, explainTwitchError, explainRedemptionError, createRewardsApi };

@@ -2323,7 +2323,7 @@ function subathonConnection() {
     types: () => {
       const list = subathonModuleOn() ? [...SUBATHON_TYPES] : [];
       let scopes = []; try { const t = loadToken(subathonChannelKey()); scopes = t?.scope ?? t?.scopes ?? []; } catch {}
-      if (redeemCardsWanted() && (scopes.includes("channel:read:redemptions") || scopes.includes("channel:manage:redemptions"))) list.push(REDEMPTION_TYPE);
+      if ((redeemCardsWanted() || rewardsModuleOn()) && (scopes.includes("channel:read:redemptions") || scopes.includes("channel:manage:redemptions"))) list.push(REDEMPTION_TYPE);
       return list;
     },
     createSubscription: async (type, version, sessionId) => {
@@ -2352,10 +2352,10 @@ let subathonScopeSig = "";
 async function ensureSubathonConnection() {
   syncAccounts();
   const conn = subathonConnection();
-  const on = subathonModuleOn() || redeemCardsWanted();   // Verbindung des Kanal-Kontos: Subathon oder Kanalpunkte-Karte
+  const on = subathonModuleOn() || redeemCardsWanted() || rewardsModuleOn();   // Verbindung des Kanal-Kontos: Subathon, Kanalpunkte-Karte oder Modul Kanalpunkte (9.38.1)
   let tok = null; try { tok = loadToken(subathonChannelKey()); } catch {}
   const hasToken = !!tok?.access_token;
-  const sig = JSON.stringify(tok?.scope ?? tok?.scopes ?? []);
+  const sig = JSON.stringify(tok?.scope ?? tok?.scopes ?? []) + "|rw:" + rewardsModuleOn() + "|rc:" + redeemCardsWanted();   // 9.38.1: Wechsel der Module startet die Verbindung neu, damit das Einlöse-Abo passt
   if (conn.isWanted()) {
     // Neu starten, wenn das Konto mit anderen Rechten neu verbunden wurde oder Abos seit über 2 Minuten fehlgeschlagen sind.
     const subs = Object.values(conn.status().subscriptions || {});
@@ -2820,6 +2820,8 @@ const twitchRuntime = Object.freeze({
   // 9.38.0: Kanalpunkte-Belohnungen (Kanal-Konto)
   async rewardsStatus(){return plain(rewardsStatus());},
   async rewardsList(){return plain(await rewardsApi().list());},
+  async rewardsOpenRedemptions(rewardId){return plain(await rewardsApi().listOpenRedemptions(rewardId));},   // 9.38.1
+  async rewardsRedemptionStatus(rewardId,redemptionId,outcome,actor){return plain(await rewardsApi().setRedemptionStatus(rewardId,redemptionId,outcome,actor));},
   async rewardsCreate(input,actor){return plain(await rewardsApi().create(input,actor));},
   async rewardsUpdate(id,input,actor){return plain(await rewardsApi().update(id,input,actor));},
   async rewardsDelete(id,actor){return plain(await rewardsApi().remove(id,actor));},
