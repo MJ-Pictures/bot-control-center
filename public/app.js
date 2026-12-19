@@ -473,7 +473,7 @@ const NAV_GROUPS={
   dashboard:{label:"Übersicht",icon:"⌂",items:[{tab:"dashboard",label:"Dashboard",capability:"twitch.dashboard.view"}]},
   automation:{label:"Automatisierung",icon:"⚙",items:[{tab:"commands",label:"Commands",capability:"twitch.commands.view"},{tab:"timers",label:"Timer-Nachrichten",capability:"twitch.timers.view"},{tab:"autoreplies",label:"Auto-Replies",capability:"twitch.autoreplies.view"}]},
   community:{label:"Community",icon:"♟",items:[{tab:"events",label:"Community",capability:"twitch.community.view"},{tab:"watchtime",label:"Watchtime",capability:"twitch.watchtime.view"},{tab:"followage",label:"Followage",capability:"twitch.followage.view"},{tab:"chatters",label:"Top-Chatters",capability:"twitch.followage.view"},{tab:"team",label:"Team",capability:"twitch.team.view"},{tab:"lurk",label:"Lurk-Rückkehr",capability:"twitch.community.view",module:"lurkReturn"}]},
-  live:{label:"Live-Zentrale",icon:"●",items:[{tab:"eventprofiles",label:"Event-Profile",capability:"twitch.eventprofiles.view",module:"eventProfiles"},{tab:"stubenkontrolle",label:"Stubenkontrolle",capability:"twitch.stubenkontrolle.view",module:"stubenkontrolle"},{tab:"followathon",label:"Followathon",capability:"twitch.followathon.view",module:"followathon"},{tab:"subathon",label:"Subathon",capability:"twitch.subathon.view",module:"subathon"},{tab:"bingo",label:"Stream-Bingo",capability:"twitch.bingo.view",module:"bingo"},{tab:"credits",label:"Abspann",capability:"twitch.followathon.view",module:"credits"},{tab:"chatMap",label:"Chat-Karte",capability:"twitch.followathon.view",module:"chatMap"},{tab:"timetable",label:"Programm",capability:"twitch.timetable.view",module:"timetable"},{tab:"followerAlert",label:"Follower-Alert",capability:"twitch.followathon.view",module:"followerAlert"},{tab:"chatOverlay",label:"Chat-Overlay",capability:"twitch.followathon.view",module:"chatOverlay"},{tab:"clips",label:"Clips",capability:"twitch.clips.view",module:"clips"},{tab:"giveaway",label:"Gewinnspiel",capability:"twitch.giveaway.view",module:"giveaway"}]},
+  live:{label:"Live-Zentrale",icon:"●",items:[{tab:"eventprofiles",label:"Event-Profile",capability:"twitch.eventprofiles.view",module:"eventProfiles"},{tab:"stubenkontrolle",label:"Stubenkontrolle",capability:"twitch.stubenkontrolle.view",module:"stubenkontrolle"},{tab:"followathon",label:"Followathon",capability:"twitch.followathon.view",module:"followathon"},{tab:"subathon",label:"Subathon",capability:"twitch.subathon.view",module:"subathon"},{tab:"bingo",label:"Stream-Bingo",capability:"twitch.bingo.view",module:"bingo"},{tab:"channelRewards",label:"Kanalpunkte",capability:"twitch.rewards.view",module:"channelRewards"},{tab:"credits",label:"Abspann",capability:"twitch.followathon.view",module:"credits"},{tab:"chatMap",label:"Chat-Karte",capability:"twitch.followathon.view",module:"chatMap"},{tab:"timetable",label:"Programm",capability:"twitch.timetable.view",module:"timetable"},{tab:"followerAlert",label:"Follower-Alert",capability:"twitch.followathon.view",module:"followerAlert"},{tab:"chatOverlay",label:"Chat-Overlay",capability:"twitch.followathon.view",module:"chatOverlay"},{tab:"clips",label:"Clips",capability:"twitch.clips.view",module:"clips"},{tab:"giveaway",label:"Gewinnspiel",capability:"twitch.giveaway.view",module:"giveaway"}]},
   moderation:{label:"Moderation",icon:"◆",items:[{tab:"moderation",label:"Chat-Filter",capability:"twitch.moderation.view",module:"twitchChatFilter"},{tab:"wordFilter",label:"Wortfilter",anyCapabilities:["twitch.moderation.view","twitch.blocked.view","discord.moderation.view"],module:"wordFilter"},{tab:"blocked",label:"Legacy-Wortliste",capability:"twitch.blocked.view",module:"wordFilter"}]},
   giveaway:{label:"Gewinnspiel",icon:"★",items:[{tab:"giveaway",label:"Gewinnspiel",capability:"twitch.giveaway.view",module:"giveaway"}]},
   analytics:{label:"Auswertung",icon:"▥",items:[{tab:"statistics",label:"Statistiken",capability:"twitch.statistics.view"},{tab:"activity",label:"Activity Board",capability:"twitch.activity.view"}]},
@@ -681,6 +681,7 @@ async function openNavTab(tab,{persist=true}={}){
   if(tab==="followathon")renderFollowathon();
   if(tab==="subathon")renderSubathon();
   if(tab==="bingo")renderBingo(); // 9.31.0
+  if(tab==="channelRewards")renderChannelRewards(); // 9.38.0
   if(tab==="credits")renderCredits(); // 9.32.0
   if(tab==="chatMap")renderChatMap(); // 9.35.0
   if(tab==="timetable")renderTimetable(); // 9.33.0
@@ -8810,4 +8811,58 @@ async function updateAck(version,endMaintenance){
   try{await updatesCall(`/api/updates/${version}/acknowledge`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({endMaintenance})});showToast("Störung bestätigt.");}
   catch(e){showToast("Fehlgeschlagen: "+e.message,"error",8000);}
   renderUpdates();
+}
+
+// 9.38.0: Kanalpunkte (Live-Zentrale). Belohnungen anlegen, ändern, ein-/ausschalten und löschen; von Hand bei Twitch angelegte nur anzeigen.
+async function chRewardPost(url,body,okText){
+  try{const j=await faRequest(url,{method:"POST",body:JSON.stringify(body||{})});if(okText)showToast(okText,"success");return j;}
+  catch(err){showToast(err.message,"error");return null;}
+}
+function chRewardStatusText(r){return !r.enabled?"aus":r.paused?"pausiert":!r.inStock?"ausverkauft":"aktiv";}
+async function renderChannelRewards(){
+  const root=$("channelRewards");if(!root||!hasCapability("twitch.rewards.view"))return;
+  let data;try{data=await faRequest("/api/rewards");}catch(e){root.innerHTML=`<div class="card error">Kanalpunkte konnten nicht geladen werden: ${esc(e.message)}</div>`;return;}
+  const canEdit=hasCapability("twitch.rewards.edit"),st=data.status||{},list=data.rewards||[],mine=list.filter(r=>r.manageable),other=list.filter(r=>!r.manageable),limit=data.limit||50;
+  const head=`<div class="title"><div><h2>Kanalpunkte</h2><p class="hint">Belohnungen für Kanalpunkte direkt im Control Center anlegen und verwalten. Die <strong>Kosten</strong> legst du hier je Belohnung fest. Twitch erlaubt Änderungen nur an Belohnungen, die das Control Center selbst angelegt hat; bei Twitch von Hand angelegte siehst du unten nur zur Ansicht und kannst sie als verwaltete Belohnung neu anlegen. „Meine Nachricht hervorheben“ und andere automatische Belohnungen bleiben bei Twitch.</p></div></div>`;
+  if(!st.hasToken||!st.hasScope){
+    root.innerHTML=head+`<div class="card"><h3>Kanal-Konto muss neu verbunden werden</h3><p class="hint">${!st.hasToken?"Das Kanal-Konto ist nicht mit Twitch verbunden.":"Dem Kanal-Konto fehlt das Twitch-Recht <code>channel:manage:redemptions</code> („Kanalpunkte verwalten“)."} Bitte unter Administration → Twitch-Verbindungen das Kanal-Konto (als Kanalinhaber) neu verbinden und die Rechte bestätigen. Danach diese Seite neu laden.</p></div>`;
+    return;
+  }
+  const byId=new Map(list.map(r=>[r.id,r]));
+  const rows=(arr,managed)=>arr.map(r=>`<tr><td><span class="rw-dot" style="background:${esc(r.color)}"></span> <strong>${esc(r.title)}</strong>${r.prompt?`<div class="hint">${esc(r.prompt)}</div>`:""}</td><td>${esc(r.cost.toLocaleString("de-DE"))}</td><td>${esc(chRewardStatusText(r))}${r.skipQueue?" · sofort erledigt":""}${r.userInput?" · mit Eingabe":""}${r.maxPerStream?` · max. ${r.maxPerStream}/Stream`:""}${r.maxPerUser?` · ${r.maxPerUser}/Zuschauer`:""}${r.cooldown?` · Pause ${r.cooldown}s`:""}</td><td>${canEdit?(managed?`<button class="secondary" data-rw-toggle="${esc(r.id)}">${r.enabled?"Ausschalten":"Einschalten"}</button> <button class="secondary" data-rw-edit="${esc(r.id)}">Bearbeiten</button> <button class="danger" data-rw-del="${esc(r.id)}">Löschen</button>`:`<button class="secondary" data-rw-copy="${esc(r.id)}">Hier neu anlegen</button>`):""}</td></tr>`).join("");
+  const table=(arr,managed,empty)=>arr.length?`<table><thead><tr><th>Belohnung</th><th>Kosten</th><th>Einstellung</th><th></th></tr></thead><tbody>${rows(arr,managed)}</tbody></table>`:`<p class="hint">${empty}</p>`;
+  root.innerHTML=head+`
+    <div class="card"><h3>Vom Control Center verwaltet (${mine.length})</h3>${table(mine,true,"Noch keine. Lege unten die erste Belohnung an.")}<p class="hint">Bei Twitch gibt es höchstens ${limit} Belohnungen (aktive und ausgeschaltete zusammen); aktuell ${list.length}.</p></div>
+    <div class="card"><h3 id="rwFormTitle">Neue Belohnung</h3>
+      <input type="hidden" id="rwId" value="">
+      <div class="grid">
+        <label>Titel (höchstens 45 Zeichen)<input id="rwTitle" maxlength="45" ${canEdit?"":"disabled"}></label>
+        <label>Kosten (Kanalpunkte)<input id="rwCost" type="number" min="1" step="1" value="500" ${canEdit?"":"disabled"}></label>
+        <label>Beschreibung (höchstens 200 Zeichen)<input id="rwPrompt" maxlength="200" ${canEdit?"":"disabled"}></label>
+        <label>Farbe<input id="rwColor" type="color" value="#9147FF" ${canEdit?"":"disabled"}></label>
+        <label>Höchstens pro Stream (0 = unbegrenzt)<input id="rwMaxStream" type="number" min="0" step="1" value="0" ${canEdit?"":"disabled"}></label>
+        <label>Höchstens pro Zuschauer und Stream (0 = unbegrenzt)<input id="rwMaxUser" type="number" min="0" step="1" value="0" ${canEdit?"":"disabled"}></label>
+        <label>Pause zwischen zwei Einlösungen in Sekunden (0 = keine)<input id="rwCooldown" type="number" min="0" step="1" value="0" ${canEdit?"":"disabled"}></label>
+        <label class="checkline"><input id="rwEnabled" type="checkbox" checked ${canEdit?"":"disabled"}> Belohnung ist aktiv</label>
+        <label class="checkline"><input id="rwUserInput" type="checkbox" ${canEdit?"":"disabled"}> Zuschauer müssen einen Text eingeben</label>
+        <label class="checkline"><input id="rwSkip" type="checkbox" ${canEdit?"":"disabled"}> Sofort als erledigt markieren (nicht in die Warteschlange bei Twitch)</label>
+      </div>
+      ${canEdit?`<div class="row wrap"><button id="rwSave">Anlegen</button><button id="rwReset" class="secondary">Formular leeren</button></div>`:""}
+    </div>
+    <div class="card"><h3>Bei Twitch angelegt – nur Ansicht (${other.length})</h3>${table(other,false,"Keine.")}<p class="hint">Diese lassen sich nicht vom Control Center ändern. „Hier neu anlegen“ übernimmt die Werte in das Formular; die alte Belohnung schaltest du danach im Twitch-Dashboard aus. Die Kanalpunkte der Zuschauer bleiben dabei erhalten.</p></div>`;
+  if(!canEdit)return;
+  const f=id=>$(id);
+  const fill=(r,editing)=>{f("rwId").value=editing?r.id:"";f("rwTitle").value=r.title||"";f("rwCost").value=r.cost||500;f("rwPrompt").value=r.prompt||"";f("rwColor").value=/^#[0-9A-Fa-f]{6}$/.test(r.color||"")?r.color:"#9147FF";
+    f("rwMaxStream").value=r.maxPerStream||0;f("rwMaxUser").value=r.maxPerUser||0;f("rwCooldown").value=r.cooldown||0;f("rwEnabled").checked=editing?r.enabled!==false:true;f("rwUserInput").checked=!!r.userInput;f("rwSkip").checked=!!r.skipQueue;
+    f("rwFormTitle").textContent=editing?"Belohnung bearbeiten":"Neue Belohnung";f("rwSave").textContent=editing?"Änderungen speichern":"Anlegen";f("rwTitle").scrollIntoView({behavior:"smooth",block:"center"});};
+  const collect=()=>({title:f("rwTitle").value,cost:Number(f("rwCost").value),prompt:f("rwPrompt").value,color:f("rwColor").value,maxPerStream:Number(f("rwMaxStream").value)||0,maxPerUser:Number(f("rwMaxUser").value)||0,cooldown:Number(f("rwCooldown").value)||0,enabled:f("rwEnabled").checked,userInput:f("rwUserInput").checked,skipQueue:f("rwSkip").checked});
+  f("rwSave").addEventListener("click",async()=>{
+    const id=f("rwId").value,j=id?await chRewardPost("/api/rewards/update",{id,changes:collect()},"Belohnung gespeichert."):await chRewardPost("/api/rewards/create",collect(),"Belohnung angelegt.");
+    if(j)renderChannelRewards();
+  });
+  f("rwReset").addEventListener("click",()=>fill({},false));
+  root.querySelectorAll("[data-rw-edit]").forEach(el=>el.addEventListener("click",()=>fill(byId.get(el.dataset.rwEdit),true)));
+  root.querySelectorAll("[data-rw-copy]").forEach(el=>el.addEventListener("click",()=>fill(byId.get(el.dataset.rwCopy),false)));
+  root.querySelectorAll("[data-rw-toggle]").forEach(el=>el.addEventListener("click",async()=>{const r=byId.get(el.dataset.rwToggle);const j=await chRewardPost("/api/rewards/update",{id:r.id,changes:{enabled:!r.enabled}},r.enabled?"Belohnung ausgeschaltet.":"Belohnung eingeschaltet.");if(j)renderChannelRewards();}));
+  root.querySelectorAll("[data-rw-del]").forEach(el=>el.addEventListener("click",async()=>{const r=byId.get(el.dataset.rwDel);if(!await askConfirm({title:"Belohnung löschen",text:`„${r.title}“ wird bei Twitch gelöscht. Offene Einlösungen werden von Twitch zurückerstattet.`,confirmLabel:"LÖSCHEN",cancelLabel:"ABBRECHEN",danger:true}))return;const j=await chRewardPost("/api/rewards/delete",{id:r.id},"Belohnung gelöscht.");if(j)renderChannelRewards();}));
 }

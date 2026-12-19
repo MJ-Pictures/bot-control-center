@@ -500,7 +500,7 @@ const {publicTwitchAccounts} = require("/shared/twitch-accounts");
 // 9.15.0: Konten und Bots kommen aus der Bot-Liste der Installation (Profil & Branding), nicht mehr fest aus dem Code.
 const botRoster = require("/shared/bot-roster");
 const botRosterNow = () => installationProfile().bots;
-const twitchAccounts = () => publicTwitchAccounts(CHANNEL_LOGIN, botRosterNow(), {subathon:moduleOn("subathon"),redemptions:moduleOn("chatOverlay")&&chatOverlayRedeemWanted(),clipCommand:moduleOn("clips")&&clipCommandWanted()});
+const twitchAccounts = () => publicTwitchAccounts(CHANNEL_LOGIN, botRosterNow(), {subathon:moduleOn("subathon"),redemptions:moduleOn("chatOverlay")&&chatOverlayRedeemWanted(),clipCommand:moduleOn("clips")&&clipCommandWanted(),rewards:moduleOn("channelRewards")});
 // 9.28.0: Chat-Befehl „!clip“ eingeschaltet? Dann braucht das Kanal-Konto das Recht clips:edit.
 function clipCommandWanted(){try{return readJson(FILES.settings,DEFAULT_SETTINGS)?.clipSharing?.cmdEnabled===true;}catch{return false;}}
 // Kanal-Login: Umgebung (TWITCH_CHANNEL_LOGIN) vor Profil. Er bestimmt auch, wer Besitzer ist.
@@ -799,6 +799,7 @@ const ACCESS_CATALOG = [
   {group:"Live-Betrieb",key:"followathon",label:"Followathon",view:"twitch.followathon.view",edit:"twitch.followathon.edit"},
   {group:"Live-Betrieb",key:"subathon",label:"Subathon",view:"twitch.subathon.view",edit:"twitch.subathon.edit"},
   {group:"Live-Betrieb",key:"bingo",label:"Stream-Bingo",view:"twitch.bingo.view",edit:"twitch.bingo.edit"}, // 9.31.0
+  {group:"Live-Betrieb",key:"rewards",label:"Kanalpunkte",view:"twitch.rewards.view",edit:"twitch.rewards.edit"}, // 9.38.0
   {group:"Live-Betrieb",key:"timetable",label:"Programm (Timetable)",view:"twitch.timetable.view",edit:"twitch.timetable.edit"}, // 9.34.0: eigenes Recht, Twitch-Mods automatisch
   {group:"Live-Betrieb",key:"stubenkontrolle",label:"Stubenkontrolle",view:"twitch.stubenkontrolle.view",edit:"twitch.stubenkontrolle.edit"},
   {group:"Live-Betrieb",key:"clips",label:"Clips",view:"twitch.clips.view",edit:"twitch.clips.edit"},
@@ -847,6 +848,7 @@ const LEGACY_CAPABILITY_MAP={
   "twitch.followathon":["twitch.followathon.view","twitch.followathon.edit"],
   "twitch.subathon":["twitch.subathon.view","twitch.subathon.edit"],
   "twitch.bingo":["twitch.bingo.view","twitch.bingo.edit"],
+  "twitch.rewards":["twitch.rewards.view","twitch.rewards.edit"],
   "twitch.timetable":["twitch.timetable.view","twitch.timetable.edit"],
   "twitch.stubenkontrolle":["twitch.stubenkontrolle.view","twitch.stubenkontrolle.edit"],
   "twitch.clips":["twitch.clips.view","twitch.clips.edit"],
@@ -1384,6 +1386,7 @@ function apiCapabilityFor(pathname,method){
   if(p.startsWith("/api/credits"))return p.includes("/public/")?null:(write?"twitch.followathon.edit":"twitch.followathon.view"); // 9.32.0 wie die übrigen Overlays
   if(p.startsWith("/api/chat-map"))return p.includes("/public/")?null:(write?"twitch.followathon.edit":"twitch.followathon.view"); // 9.35.0 wie die übrigen Overlays
   if(p.startsWith("/api/bingo"))return p.includes("/public/")?null:(write?"twitch.bingo.edit":"twitch.bingo.view"); // 9.31.0
+  if(p.startsWith("/api/rewards"))return write?"twitch.rewards.edit":"twitch.rewards.view"; // 9.38.0
   if(p==="/api/follower-alert")return write?"twitch.followathon.edit":"twitch.followathon.view";
   if(p==="/api/follower-alert/test")return"twitch.followathon.edit";
   if(p.startsWith("/api/chat-overlay"))return p.includes("/public/")?null:(write?"twitch.followathon.edit":"twitch.followathon.view");
@@ -3752,7 +3755,7 @@ const server = http.createServer(async (req, res) => {
         discordInvite:"discord.channels.view",discordLevelPlayers:"discord.moderation.view",discordUserHistory:"discord.moderation.view",
         discordEmergency:"@admin",discordLogsAdmin:"@admin",updates:"@owner",
         socialOverview:"@owner",socialInstagram:"@owner",socialTikTok:"@owner",socialPublications:"@owner",socialSettings:"@owner",
-        followathon:"twitch.followathon.view",subathon:"twitch.subathon.view",bingo:"twitch.bingo.view",credits:"twitch.followathon.view",chatMap:"twitch.followathon.view",timetable:"twitch.timetable.view",clips:"twitch.clips.view",giveaway:"twitch.giveaway.view",
+        followathon:"twitch.followathon.view",subathon:"twitch.subathon.view",bingo:"twitch.bingo.view",channelRewards:"twitch.rewards.view",credits:"twitch.followathon.view",chatMap:"twitch.followathon.view",timetable:"twitch.timetable.view",clips:"twitch.clips.view",giveaway:"twitch.giveaway.view",
         moderation:"twitch.moderation.view",blocked:"twitch.blocked.view",discordOverview:"discord.dashboard.view",
         discordChannels:"discord.channels.view",discordRoles:"discord.roles.view",discordMembers:"discord.members.view",
         discordChannelTimes:"discord.channel-times.view",discordWelcome:"discord.onboarding.view",
@@ -5729,6 +5732,25 @@ const server = http.createServer(async (req, res) => {
         if(u.pathname==="/api/bingo/template/delete"&&req.method==="POST")return json(res,200,await bingo.deleteTemplate(String(body?.id||""),actor));
         return json(res,404,{error:"Unbekannte Bingo-Schnittstelle."});
       }catch(e){return json(res,400,{error:e.message});}
+    }
+
+    // 9.38.0: Kanalpunkte-Belohnungen verwalten (Aufrufe an Twitch laufen über den Twitch-Bot mit dem Kanal-Konto)
+    if (u.pathname === "/api/rewards" || u.pathname.startsWith("/api/rewards/")) {
+      const write=req.method!=="GET";
+      const me=requireCapability(req,res,write?"twitch.rewards.edit":"twitch.rewards.view"); if(!me)return;
+      const actor=me.login||me.name||"moderator";
+      try{
+        if(u.pathname==="/api/rewards"&&req.method==="GET"){
+          const status=await twitchRuntime.rewardsStatus();
+          if(!status.hasToken||!status.hasScope)return json(res,200,{status,rewards:[],limit:50});
+          return json(res,200,{status,...(await twitchRuntime.rewardsList())});
+        }
+        const body=write?await readBody(req):{};
+        if(u.pathname==="/api/rewards/create"&&req.method==="POST")return json(res,200,await twitchRuntime.rewardsCreate(body,actor));
+        if(u.pathname==="/api/rewards/update"&&req.method==="POST")return json(res,200,await twitchRuntime.rewardsUpdate(String(body?.id||""),body?.changes||{},actor));
+        if(u.pathname==="/api/rewards/delete"&&req.method==="POST")return json(res,200,await twitchRuntime.rewardsDelete(String(body?.id||""),actor));
+        return json(res,404,{error:"Unbekannte Kanalpunkte-Schnittstelle."});
+      }catch(e){return json(res,e.unreachable?503:400,{error:e.message});}   // nie 401/403 an den Browser: das würde als abgelaufene Sitzung gelten
     }
 
     // 9.20.0: Subathon

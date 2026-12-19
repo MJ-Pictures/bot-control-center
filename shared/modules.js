@@ -166,6 +166,19 @@ const MODULES = Object.freeze([
     offNote: "Board, Vorlagen und Einstellungen bleiben gespeichert. Solange das Modul aus ist, reagiert der Bot nicht auf die Bingo-Befehle und die OBS-Quelle zeigt eine leere Seite. Ausschalten ist nicht möglich, solange ein Bingo läuft.",
     runsIn: "Weboberfläche (Chat-Befehle kommen über den Twitch-Bot)"
   }),
+  // 9.38.0
+  Object.freeze({
+    id: "channelRewards",
+    label: "Kanalpunkte",
+    description: "Kanalpunkte-Belohnungen im Control Center anlegen, ändern, ein- und ausschalten und löschen; Kosten je Belohnung festlegen (Live-Zentrale → Kanalpunkte).",
+    platform: "twitch",
+    defaultEnabled: false,
+    requires: Object.freeze([]),
+    tabs: Object.freeze(["channelRewards"]),
+    apiPrefixes: Object.freeze(["/api/rewards"]),
+    offNote: "Die Belohnungen bleiben bei Twitch bestehen, so wie sie zuletzt eingestellt waren (sie lassen sich dann nur nicht mehr im Control Center ändern). Das Twitch-Recht „Kanalpunkte verwalten“ wird beim nächsten Neuverbinden des Kanal-Kontos nicht mehr angefordert.",
+    runsIn: "Weboberfläche (Twitch-Aufrufe laufen über den Twitch-Bot)"
+  }),
   Object.freeze({
     id: "stubenkontrolle",
     // 9.11.0: {game}, {points} und {commands} setzt die Weboberfläche aus dem Installationsprofil ein.

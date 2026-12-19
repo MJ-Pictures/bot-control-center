@@ -2,6 +2,15 @@
 
 Dieses Dokument wird aus `public/changelog.json` erzeugt, dem Protokoll, das auch die Oberfläche anzeigt. Die neueste Version steht oben.
 
+## 9.38.0 – 2026-12-19
+
+**Kanalpunkte: Belohnungen im Control Center verwalten**
+
+- Neues Modul „Kanalpunkte“ (Administration → Module, standardmäßig aus) mit Seite Live-Zentrale → Kanalpunkte: Belohnungen anlegen, Kosten festlegen, bearbeiten, ein- und ausschalten und löschen – direkt im Control Center, ohne externen Dienst. Einstellbar sind Titel, Kosten, Beschreibung, Farbe, Grenzen je Stream und je Zuschauer, Pause zwischen Einlösungen, Texteingabe und „sofort als erledigt markieren“.
+- Twitch erlaubt Änderungen nur an Belohnungen, die das Control Center selbst angelegt hat. Bei Twitch von Hand angelegte Belohnungen werden daher nur angezeigt; „Hier neu anlegen“ übernimmt ihre Werte in das Formular (die alte Belohnung schaltest du danach im Twitch-Dashboard aus, die Kanalpunkte der Zuschauer bleiben erhalten). Automatische Belohnungen wie „Meine Nachricht hervorheben“ bleiben bei Twitch.
+- Neues Twitch-Recht für das Kanal-Konto: „Kanalpunkte verwalten“ (channel:manage:redemptions). Es wird nur angefordert, wenn das Modul an ist; danach das Kanal-Konto einmal neu verbinden (Administration → Twitch-Verbindungen). Neue Rechte „Kanalpunkte ansehen/bearbeiten“ für die Zugriffsverwaltung.
+- Die Texteingabe der Zuschauer bei Einlösungen wird nirgends gespeichert oder weitergegeben.
+
 ## 9.37.0 – 2026-12-11
 
 **Gewinnspiel: frühere Gewinner nachrangig, Teilnehmende entfernen**

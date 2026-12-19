@@ -2532,3 +2532,6 @@ a.btn{display:inline-flex;align-items:center;justify-content:center}
 .tt-live-actions button:disabled{opacity:.45;cursor:not-allowed}
 .tt-live-sep{opacity:.5}
 #ttDirtyHint{color:#e0a400;font-weight:600}
+
+/* 9.38.0: Kanalpunkte – Farbpunkt vor dem Belohnungsnamen */
+.rw-dot{display:inline-block;width:.8em;height:.8em;border-radius:50%;vertical-align:baseline;border:1px solid rgba(128,128,128,.5)}

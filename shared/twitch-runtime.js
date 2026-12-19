@@ -52,6 +52,8 @@ function redeemCardsWanted() {
     return readJson(FILES.chatOverlay, {})?.redeemCards === true;
   } catch { return false; }
 }
+// 9.38.0: Modul „Kanalpunkte“ an? → Kanal-Konto braucht das Recht channel:manage:redemptions
+function rewardsModuleOn() { try { return isModuleEnabled(normalizeModuleSettings(prepareSettings(readJson(FILES.settings, DEFAULT_SETTINGS))), "channelRewards"); } catch { return false; } }
 // 9.28.0: Chat-Befehl „!clip“ an? (Modul „Clips“ an und Befehl eingeschaltet) → Kanal-Konto braucht das Recht clips:edit
 function clipCommandWanted() {
   try {
@@ -65,11 +67,12 @@ function syncAccounts(force) {
   const subathonOn = subathonModuleOn();
   const redeemOn = redeemCardsWanted();
   const clipCmdOn = clipCommandWanted();
-  const sig = JSON.stringify(roster) + "|" + CHANNEL_LOGIN + "|subathon:" + subathonOn + "|redeem:" + redeemOn + "|clipcmd:" + clipCmdOn;
+  const rewardsOn = rewardsModuleOn();
+  const sig = JSON.stringify(roster) + "|" + CHANNEL_LOGIN + "|subathon:" + subathonOn + "|redeem:" + redeemOn + "|clipcmd:" + clipCmdOn + "|rewards:" + rewardsOn;
   if (!force && sig === rosterSignature) return false;
   rosterSignature = sig; currentRoster = roster;
   for (const k of Object.keys(accountMap)) delete accountMap[k];
-  for (const d of twitchAccountDefs(CHANNEL_LOGIN, roster, {subathon: subathonOn, redemptions: redeemOn, clipCommand: clipCmdOn})) {
+  for (const d of twitchAccountDefs(CHANNEL_LOGIN, roster, {subathon: subathonOn, redemptions: redeemOn, clipCommand: clipCmdOn, rewards: rewardsOn})) {
     accountMap[d.key] = {tokenFile: tokenFileFor(roster, d.tokenKey), login: d.login, displayName: d.displayName, type: d.type, purpose: d.purpose, requiredScopes: [...d.requiredScopes]};
   }
   return true;
@@ -2320,7 +2323,7 @@ function subathonConnection() {
     types: () => {
       const list = subathonModuleOn() ? [...SUBATHON_TYPES] : [];
       let scopes = []; try { const t = loadToken(subathonChannelKey()); scopes = t?.scope ?? t?.scopes ?? []; } catch {}
-      if (redeemCardsWanted() && scopes.includes("channel:read:redemptions")) list.push(REDEMPTION_TYPE);
+      if (redeemCardsWanted() && (scopes.includes("channel:read:redemptions") || scopes.includes("channel:manage:redemptions"))) list.push(REDEMPTION_TYPE);
       return list;
     },
     createSubscription: async (type, version, sessionId) => {
@@ -2371,6 +2374,38 @@ function subathonStatus() {
   return {moduleOn: on, hasToken, ...subathonConnection().status()};
 }
 function startSubathonWatcher() { if (!subathonTick) { subathonTick = setInterval(() => ensureSubathonConnection().catch(e => console.warn("⚠️ Subathon-Verbindung:", e.message)), 15000); subathonTick.unref?.(); setTimeout(() => ensureSubathonConnection().catch(() => {}), 3000); } }
+
+// 9.38.0 · Kanalpunkte-Belohnungen verwalten (Logik in /shared/channel-rewards.js). Aufrufe laufen mit dem Token des Kanal-Kontos.
+let rewardsApiInst = null;
+function rewardsScopeOk() {
+  try { const t = loadToken(subathonChannelKey()); const sc = t?.scope ?? t?.scopes ?? []; return !!t?.access_token && sc.includes("channel:manage:redemptions"); } catch { return false; }
+}
+function rewardsApi() {
+  if (rewardsApiInst) return rewardsApiInst;
+  const {createRewardsApi} = require("/shared/channel-rewards");
+  rewardsApiInst = createRewardsApi({
+    request: async (method, path, query, body) => {
+      if (!ids.channel) await resolveIds();
+      const url = new URL(`https://api.twitch.tv/helix/${path}`);
+      url.searchParams.set("broadcaster_id", ids.channel);
+      for (const [k, v] of Object.entries(query || {})) url.searchParams.set(k, String(v));
+      let r;
+      try {
+        r = await twitchFetch(subathonChannelKey(), url.toString(), {method, headers: body ? {"Content-Type": "application/json"} : {}, body: body ? JSON.stringify(body) : undefined});
+      } catch (e) {
+        const err = new Error("Das Kanal-Konto ist nicht mit Twitch verbunden. Bitte unter Administration → Twitch-Verbindungen verbinden."); err.status = 401; throw err;
+      }
+      const json = await r.json().catch(() => null);
+      return {status: r.status, json};
+    },
+    audit: (actor, action, detail) => audit(actor || "system", action, {section: "rewards", ...detail})
+  });
+  return rewardsApiInst;
+}
+function rewardsStatus() {
+  let hasToken = false; try { hasToken = !!loadToken(subathonChannelKey())?.access_token; } catch {}
+  return {moduleOn: rewardsModuleOn(), hasToken, hasScope: rewardsScopeOk()};
+}
 
 function connectEventSub(){
   return openEventSubSocket(EVENTSUB_BASE_URL);
@@ -2782,6 +2817,12 @@ const twitchRuntime = Object.freeze({
   },
   async subathonStatus(){return plain(subathonStatus());},
   async subathonEnsure(){return plain(await ensureSubathonConnection());},
+  // 9.38.0: Kanalpunkte-Belohnungen (Kanal-Konto)
+  async rewardsStatus(){return plain(rewardsStatus());},
+  async rewardsList(){return plain(await rewardsApi().list());},
+  async rewardsCreate(input,actor){return plain(await rewardsApi().create(input,actor));},
+  async rewardsUpdate(id,input,actor){return plain(await rewardsApi().update(id,input,actor));},
+  async rewardsDelete(id,actor){return plain(await rewardsApi().remove(id,actor));},
   async eventSubStatus(){
     const open=ws?.readyState===WebSocket.OPEN;
     return plain({

@@ -6,7 +6,7 @@ test("Jede Methode der Schnittstelle ist asynchron",()=>{
   const methods=[...facade.matchAll(/^  (async )?([A-Za-z]+)\s*[(:]/gm)].map(m=>({name:m[2],async:!!m[1]}));
   assert.ok(methods.length>=17,"Methoden gefunden: "+methods.length);
   assert.deepEqual(methods.filter(m=>!m.async).map(m=>m.name),[]);
-  assert.deepEqual(methods.map(m=>m.name).sort(),["channelId","checkNewClips","connectionStatus","eventSubStatus","findUserByLogin","getFollowerPage","hasToken","messageCounterDiagnostics","readDiscordBridgeState","reconcileTwitchBlockedTerms","resolveIds","sendChat","start","stop","storeAuthorizedToken","streamInfo","subathonEnsure","subathonStatus","tokenPresence","wordFilterChanged"]);
+  assert.deepEqual(methods.map(m=>m.name).sort(),["channelId","checkNewClips","connectionStatus","eventSubStatus","findUserByLogin","getFollowerPage","hasToken","messageCounterDiagnostics","readDiscordBridgeState","reconcileTwitchBlockedTerms","resolveIds","rewardsCreate","rewardsDelete","rewardsList","rewardsStatus","rewardsUpdate","sendChat","start","stop","storeAuthorizedToken","streamInfo","subathonEnsure","subathonStatus","tokenPresence","wordFilterChanged"]);
 });
 test("Jeder Aufruf im Web-Kern ist mit await versehen (bis auf vier benannte Durchreichungen)",()=>{
   const lines=web.split("\n"),missing=[],passthrough=[];
@@ -29,8 +29,8 @@ test("Abgleich gesperrter Begriffe: Ergebnis wird ausdrücklich übernommen (kei
   assert.match(facade,/return \{blockedWords:plain\(n\.blockedWords\|\|\[\]\)\};/);
 });
 test("Stammdaten der Konten: Weboberfläche und Twitch-Laufzeit nutzen dasselbe Modul",()=>{
-  assert.match(web,/const twitchAccounts = \(\) => publicTwitchAccounts\(CHANNEL_LOGIN, botRosterNow\(\), \{subathon:moduleOn\("subathon"\),redemptions:moduleOn\("chatOverlay"\)&&chatOverlayRedeemWanted\(\),clipCommand:moduleOn\("clips"\)&&clipCommandWanted\(\)\}\);/);
-  assert.match(rt,/for \(const d of twitchAccountDefs\(CHANNEL_LOGIN, roster, \{subathon: subathonOn, redemptions: redeemOn, clipCommand: clipCmdOn\}\)\)/);
+  assert.match(web,/const twitchAccounts = \(\) => publicTwitchAccounts\(CHANNEL_LOGIN, botRosterNow\(\), \{subathon:moduleOn\("subathon"\),redemptions:moduleOn\("chatOverlay"\)&&chatOverlayRedeemWanted\(\),clipCommand:moduleOn\("clips"\)&&clipCommandWanted\(\),rewards:moduleOn\("channelRewards"\)\}\);/);
+  assert.match(rt,/for \(const d of twitchAccountDefs\(CHANNEL_LOGIN, roster, \{subathon: subathonOn, redemptions: redeemOn, clipCommand: clipCmdOn, rewards: rewardsOn\}\)\)/);
   assert.doesNotMatch(web,/twitchRuntime\.accounts\(|twitchRuntime\.account\(/);
 });
 test("Wortfilter-Änderung: eigener Stand sofort, Twitch-Laufzeit wird benachrichtigt, Fehler dabei blockiert nicht",()=>{
