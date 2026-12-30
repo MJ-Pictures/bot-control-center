@@ -285,6 +285,8 @@ const NEUTRAL = Object.freeze({
     welcomeMessage: "👋 Willkommen {mention}! Bevor du loslegst, lies bitte unsere Regeln in {rules} und bestätige dort die zentrale Regelnachricht mit 👍. Erst danach wirst du freigeschaltet.",
     lockMessage: "🛠️ **WARTUNG** · Der Server ist vorübergehend gesperrt. Die Freigabe erfolgt nach Abschluss der Arbeiten.",
     unlockMessage: "✅ **FREIGABE ERTEILT** · Die Wartung ist abgeschlossen. Der Server ist wieder geöffnet. 👋",
+    vacationLockMessage: "🏖️ **URLAUB** · Der Server macht Pause und ist bis voraussichtlich {datum} gesperrt. Wir melden uns zurück!",
+    vacationUnlockMessage: "✅ **ZURÜCK** · Der Urlaub ist beendet, der Server ist wieder geöffnet. 👋",
     accessGrantedMessage: "👋 **Zugang zum Server**",
     inviteTeaser: "👋 Es gibt bald einen Discord-Server … 👀 Sobald er freigegeben ist, erfährst du es hier. Bis dahin: Sammelpunkt Twitch-Chat! 💬",
     inviteLive: "👋 Der Discord-Server ist freigegeben! Hier geht's rein: {discord_invite}",

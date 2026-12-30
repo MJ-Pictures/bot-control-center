@@ -66,5 +66,5 @@ test("Weboberfläche gibt dem Wartungsmodus bis zu 120 s; Standard bleibt 5 s", 
 test("Ereignisprotokoll zeigt Wartungs-Einträge lesbar (kein „#null“) mit Fehlertext", () => {
   const app = fs.readFileSync(path.join(root, "public/app.js"), "utf8");
   assert.match(app, /maintenance_error:"Fehler Wartungsmodus",unlock_message:"Freigabe-Meldung gesendet"/);
-  assert.match(app, /\$\{e\.channelId\|\|e\.channelName\?`#\$\{esc\(e\.channelName\|\|e\.channelId\)\}`:"Wartungsmodus"\}/);
+  assert.match(app, /\$\{e\.channelId\|\|e\.channelName\?`#\$\{esc\(e\.channelName\|\|e\.channelId\)\}`:e\.source==="vacation"\|\|\/\^vacation\/\.test\(e\.type\)\?"Urlaubsmodus":"Wartungsmodus"\}/);
 });

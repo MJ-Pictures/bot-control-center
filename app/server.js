@@ -5280,6 +5280,13 @@ const server = http.createServer(async (req, res) => {
         return json(res,200,result.body||{ok:true});
       }catch(e){return json(res,Number(e?.status)||400,{ok:false,error:e.message});}
     }
+    if (u.pathname === "/api/discord/channel-times/vacation" && req.method === "PUT") {
+      const me=requireCapability(req,res,"discord.channel-times.edit");if(!me)return;
+      try{const body=await readBody(req),result=await discordServiceRequest("/channel-times/vacation",{method:"PUT",body:JSON.stringify(body||{}),timeoutMs:120000});
+        audit(me.login||me.discordUsername||me.name,"discord.channel-times.vacation",{active:body?.active===true});
+        return json(res,result.status,result.body);
+      }catch(e){return json(res,502,{ok:false,error:e.message});}
+    }
     if (u.pathname === "/api/discord/channel-times/config" && req.method === "PUT") {
       const me=requireCapability(req,res,"discord.channel-times.edit");if(!me)return;
       try{

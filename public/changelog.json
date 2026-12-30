@@ -1,6 +1,16 @@
 {
   "versions": [
     {
+      "version": "9.39.0",
+      "date": "2026-12-30",
+      "title": "Urlaubsmodus für Discord-Kanäle",
+      "changes": [
+        "Neu unter Discord → Kanalzeiten: der Urlaubsmodus mit eigenen Sperr- und Entsperrtexten, eigener Kanalauswahl und eigenen Rollen. Die Sperre bleibt bestehen, auch wenn der Server (NAS) ausgeschaltet ist.",
+        "Rückkehrdatum und Uhrzeit: {datum} in den Texten wird durch das Datum ersetzt. Wahlweise gibt der Bot zum Termin automatisch frei; war der Server dann aus, holt er das nach dem Start nach.",
+        "Während des Urlaubs pausieren Nachtruhe und Zählspiel, und ein Update startet keinen Wartungsmodus. Urlaubs-, Wartungs- und Notfallmodus schließen sich gegenseitig aus."
+      ]
+    },
+    {
       "version": "9.38.2",
       "date": "2026-12-19",
       "title": "Kanalpunkte: Bild, Video und Ton im Alert",

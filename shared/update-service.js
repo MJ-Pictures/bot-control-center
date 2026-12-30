@@ -32,7 +32,8 @@ function createUpdateService({dir,stateFile,discord,audit=()=>{},appVersion,now=
   }
   async function maintenanceActive(){
     const r=await discord("/channel-times");
-    return r?.body?.maintenance?.active===true;
+    // 9.39.0: Im Urlaubsmodus sind die Kanäle schon gesperrt; das Update startet keine Wartung.
+    return r?.body?.maintenance?.active===true||r?.body?.vacation?.active===true;
   }
   async function setMaintenance(active){
     // Nur {active} senden: sonst würden gespeicherte Sperr-/Entsperrtexte überschrieben.

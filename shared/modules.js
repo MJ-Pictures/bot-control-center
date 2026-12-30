@@ -328,13 +328,13 @@ const MODULES = Object.freeze([
   Object.freeze({
     id: "discordChannelTimes",
     label: "Kanalzeiten",
-    description: "Discord-Kanäle nach Zeitplan öffnen und schließen, inklusive Wartungsmodus (Discord → Kanalzeiten).",
+    description: "Discord-Kanäle nach Zeitplan öffnen und schließen, inklusive Wartungs- und Urlaubsmodus (Discord → Kanalzeiten).",
     platform: "discord",
     defaultEnabled: true,
     requires: Object.freeze([]),
     tabs: Object.freeze(["discordChannelTimes"]),
     apiPrefixes: Object.freeze(["/api/discord/channel-times"]),
-    offNote: "Zeitpläne und Einstellungen bleiben gespeichert. Achtung: Die Kanäle bleiben genau in dem Zustand, in dem sie beim Ausschalten sind – offen bleibt offen, geschlossen bleibt geschlossen, auch ein laufender Wartungsmodus. Solange das Modul aus ist, öffnet oder schließt der Bot nichts mehr; Änderungen dann direkt in Discord vornehmen.",
+    offNote: "Zeitpläne und Einstellungen bleiben gespeichert. Achtung: Die Kanäle bleiben genau in dem Zustand, in dem sie beim Ausschalten sind – offen bleibt offen, geschlossen bleibt geschlossen, auch ein laufender Wartungs- oder Urlaubsmodus (ohne automatische Freigabe). Solange das Modul aus ist, öffnet oder schließt der Bot nichts mehr; Änderungen dann direkt in Discord vornehmen.",
     runsIn: "Discord-Bot (Verwaltung über die Weboberfläche)"
   }),
   // 9.30.0

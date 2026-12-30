@@ -22,9 +22,9 @@ test("Registrierung: Meldungen und Kanalzeiten (Discord, Standard an); Kern blei
 });
 
 test("Discord-Bot: Kanalzeiten ruhen bei „aus“ (Zeitplan, Start, Ende des Notfallmodus)", () => {
-  assert.match(dc, /try\{if\(!moduleState\.isOn\("discordChannelTimes"\)\)\{\}else if\(channelTimesState\.maintenance\?\.active\)await reconcileMaintenance\(\);else await reconcileChannelTimes\(\{source:"scheduler"/);
+  assert.match(dc, /try\{if\(!moduleState\.isOn\("discordChannelTimes"\)\)\{\}else if\(channelTimesState\.maintenance\?\.active\)await reconcileMaintenance\(\);else if\(channelTimesState\.vacation\?\.active\)await runVacation\(\);else await reconcileChannelTimes\(\{source:"scheduler"/);
   assert.match(dc, /setTimeout\(\(\)=>\{if\(!moduleState\.isOn\("discordChannelTimes"\)\)return;reconcileChannelTimes\(\{source:"emergency-end"/);
-  assert.match(dc, /setTimeout\(\(\)=>\{if\(!moduleState\.isOn\("discordChannelTimes"\)\)return; \/\/ 9\.9\.0\n\(channelTimesState\.maintenance\?\.active\?reconcileMaintenance\(\):reconcileChannelTimes\(\{source:"startup"/);
+  assert.match(dc, /setTimeout\(\(\)=>\{if\(!moduleState\.isOn\("discordChannelTimes"\)\)return; \/\/ 9\.9\.0\n\(channelTimesState\.maintenance\?\.active\?reconcileMaintenance\(\):channelTimesState\.vacation\?\.active\?runVacation\(\):reconcileChannelTimes\(\{source:"startup"/);
 });
 
 test("Discord-Bot: Verwaltung /reports* und /channel-times* bei „aus“ gesperrt (nach Auth, vor den Routen)", () => {

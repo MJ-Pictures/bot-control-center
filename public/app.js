@@ -4845,7 +4845,7 @@ function channelTimeStatusLabel(p){
   return {text:"Offen",cls:"ok"};
 }
 function channelTimeEventLabel(type){
-  return ({warning:"Vorwarnung gesendet",closed:"geschlossen",opened:"geöffnet",maintenance_on:"Wartungsmodus an",maintenance_off:"Wartungsmodus aus",maintenance_error:"Fehler Wartungsmodus",unlock_message:"Freigabe-Meldung gesendet",unlock_message_error:"Freigabe-Meldung fehlgeschlagen"})[type]||type;
+  return ({warning:"Vorwarnung gesendet",closed:"geschlossen",opened:"geöffnet",maintenance_on:"Wartungsmodus an",maintenance_off:"Wartungsmodus aus",maintenance_error:"Fehler Wartungsmodus",unlock_message:"Freigabe-Meldung gesendet",unlock_message_error:"Freigabe-Meldung fehlgeschlagen",vacation_on:"Urlaubsmodus an",vacation_off:"Urlaubsmodus aus",vacation_error:"Fehler Urlaubsmodus"})[type]||type;
 }
 function channelTimeProfileCard(p,channels,canEdit,roleNames={}){
   const status=channelTimeStatusLabel(p),channelOptions=channels.map(c=>`<option value="${esc(c.id)}" ${c.id===p.channelId?"selected":""}>${c.parentName?`${esc(c.parentName)} · `:""}#${esc(c.name)}</option>`).join("");
@@ -4911,6 +4911,31 @@ function collectChannelTimesConfig(root,data){
     profiles
   };
 }
+// 9.39.0
+function vacationCard(v,channels,canEdit,roleNames){
+  const scope=v.scope==="custom"?"custom":"profiles",sel=new Set(v.channelIds||[]),roles=v.roles||{member:true,administrator:false},lock=!canEdit||v.active?"disabled":"",edit=canEdit?"":"disabled";
+  const chOpts=channels.map(x=>`<option value="${esc(x.id)}" ${sel.has(x.id)?"selected":""}>${x.parentName?esc(x.parentName)+" › ":""}#${esc(x.name)}</option>`).join("");
+  return `<div class="card" style="border:1px solid var(--border)">
+        <div class="title compact-title"><div><h3>🏖️ Urlaubsmodus</h3><p class="hint">Sperrt die gewählten Kanäle über längere Zeit. Die Sperre bleibt in Discord bestehen, auch wenn der Server (NAS) ausgeschaltet ist.</p></div><span class="diag-badge ${v.active?"bad":"ok"}">${v.active?"URLAUB AKTIV":"Inaktiv"}</span></div>
+        <div class="maintenance-scope">
+          <label>Betroffene Kanäle<select id="vacationScope" ${lock}><option value="profiles" ${scope==="profiles"?"selected":""}>Kanäle der aktiven Zeitprofile</option><option value="custom" ${scope==="custom"?"selected":""}>Eigene Kanalliste</option></select></label>
+          <label id="vacationChannelsWrap" class="${scope==="custom"?"":"hidden"}">Eigene Kanäle (Mehrfachauswahl mit Strg/Cmd bzw. Antippen)<select id="vacationChannels" multiple size="8" ${lock}>${chOpts}</select></label>
+          <div class="checks"><span class="hint">Gesperrte Rollen:</span>
+            <label class="check"><input type="checkbox" id="vacationRoleMember" ${roles.member?"checked":""} ${lock}> ${esc(roleNames.member)}</label>
+            <label class="check"><input type="checkbox" id="vacationRoleAdministrator" ${roles.administrator?"checked":""} ${lock}> ${esc(roleNames.administrator)}</label></div>
+        </div>
+        <div class="grid two">
+          <label>Zurück am<input id="vacationReturnDate" type="date" value="${esc(v.returnDate||"")}" ${edit}></label>
+          <label>Uhrzeit<input id="vacationReturnTime" type="time" value="${esc(v.returnTime||"08:00")}" ${edit}></label>
+        </div>
+        <label class="toggle-row"><input id="vacationAutoUnlock" type="checkbox" ${v.autoUnlock?"checked":""} ${edit}><span>Zum Termin automatisch freigeben</span></label>
+        <p class="hint">Ist der Server zum Termin ausgeschaltet, erfolgt die Freigabe kurz nach dem nächsten Start. <code>{datum}</code> wird in den Texten durch das Rückkehrdatum ersetzt. Bereits gesendete Meldungen ändern sich nicht.</p>
+        <label>Sperrtext<textarea id="vacationLockText" rows="3" ${edit}>${esc(v.lockMessage||"")}</textarea></label>
+        <label>Entsperrtext<textarea id="vacationUnlockText" rows="3" ${edit}>${esc(v.unlockMessage||"")}</textarea></label>
+        ${v.lastError?`<div class="error">Urlaubsfehler: ${esc(v.lastError)}</div>`:""}
+        ${canEdit?`<div class="actions"><button id="vacationSave" class="secondary" type="button">Urlaubsangaben speichern</button><button id="vacationToggle" type="button" class="${v.active?"secondary":"danger"}">${v.active?"Urlaub beenden und entsperren":"Urlaubsmodus aktivieren"}</button></div>`:""}
+      </div>`;
+}
 async function renderDiscordChannelTimes(){
   const root=$("discordChannelTimes");if(!root)return;
   root.innerHTML=`<div class="card">Kanal-Zeitsteuerung wird geladen …</div>`;
@@ -4939,6 +4964,7 @@ async function renderDiscordChannelTimes(){
         ${d.maintenance?.lastError?`<div class="error">Wartungsfehler: ${esc(d.maintenance.lastError)}</div>`:""}
         ${canEdit?`<div class="actions"><button id="maintenanceSave" class="secondary" type="button">Texte speichern</button><button id="maintenanceToggle" type="button" class="${d.maintenance?.active?"secondary":"danger"}">${d.maintenance?.active?"Wartung beenden und entsperren":"Wartungsmodus aktivieren"}</button></div>`:""}
       </div>
+      ${vacationCard(d.vacation||{},channels,canEdit,roleNames)}
       <div class="card channel-times-master">
         <div class="grid two">
           <label class="toggle-row"><input id="channelTimesEnabled" type="checkbox" ${c.enabled?"checked":""} ${canEdit?"":"disabled"}><span>Kanal-Zeitsteuerung aktiv</span></label>
@@ -4953,7 +4979,7 @@ async function renderDiscordChannelTimes(){
       <div id="channelTimeProfiles">${(c.profiles||[]).map(p=>channelTimeProfileCard(p,channels,canEdit,roleNames)).join("")}</div>
       ${canEdit?`<div class="actions channel-time-main-actions"><button id="channelTimeAdd" type="button" class="secondary">+ Kanalprofil hinzufügen</button><button id="channelTimesSave" type="button">Kanalzeiten speichern</button></div>`:""}
       <div class="card"><div class="title compact-title"><div><h3>Ereignisprotokoll</h3><p class="hint">Letzte automatische und manuelle Kanalwechsel.</p></div></div>
-        <div class="channel-time-events">${(d.state?.events||[]).length?(d.state.events||[]).slice(0,30).map(e=>`<div class="channel-time-event"><time>${esc(discordFormatTime(e.at))}</time><strong>${e.channelId||e.channelName?`#${esc(e.channelName||e.channelId)}`:"Wartungsmodus"}</strong><span>${esc(channelTimeEventLabel(e.type))}${e.detail?`<br><small class="${/error/.test(e.type)?"error-text":"hint"}">${esc(e.detail)}</small>`:""}</span><small>${esc(e.source||"")}</small></div>`).join(""):'<span class="hint">Noch keine Kanalwechsel protokolliert.</span>'}</div>
+        <div class="channel-time-events">${(d.state?.events||[]).length?(d.state.events||[]).slice(0,30).map(e=>`<div class="channel-time-event"><time>${esc(discordFormatTime(e.at))}</time><strong>${e.channelId||e.channelName?`#${esc(e.channelName||e.channelId)}`:e.source==="vacation"||/^vacation/.test(e.type)?"Urlaubsmodus":"Wartungsmodus"}</strong><span>${esc(channelTimeEventLabel(e.type))}${e.detail?`<br><small class="${/error/.test(e.type)?"error-text":"hint"}">${esc(e.detail)}</small>`:""}</span><small>${esc(e.source||"")}</small></div>`).join(""):'<span class="hint">Noch keine Kanalwechsel protokolliert.</span>'}</div>
         ${d.state?.lastError?`<div class="error">Letzter Fehler: ${esc(d.state.lastError)}</div>`:""}
       </div>`;
 
@@ -4969,6 +4995,19 @@ async function renderDiscordChannelTimes(){
       if(!r.ok){showToast(j.error||"Wartungsmodus konnte nicht geändert werden.","error",8000);return;}
       showToast(active?"Wartungsmodus aktiv.":"Wartungseinstellungen gespeichert.","success");renderDiscordChannelTimes();
     }
+    async function applyVacation(active){
+      const body={active,lockMessage:$("vacationLockText")?.value||"",unlockMessage:$("vacationUnlockText")?.value||"",
+        scope:$("vacationScope").value,channelIds:[...($("vacationChannels")?.selectedOptions||[])].map(o=>o.value),
+        roles:{member:!!$("vacationRoleMember")?.checked,administrator:!!$("vacationRoleAdministrator")?.checked},
+        returnDate:$("vacationReturnDate")?.value||"",returnTime:$("vacationReturnTime")?.value||"08:00",autoUnlock:!!$("vacationAutoUnlock")?.checked};
+      if(active!==!!d.vacation?.active){const yes=await askConfirm({title:active?"Urlaubsmodus aktivieren":"Urlaubsmodus beenden",text:active?"Die gewählten Kanäle werden für die gewählten Rollen sofort gesperrt. Die Sperre bleibt, auch wenn der Server ausgeschaltet ist.":"Gespeicherte Kanalrechte werden wiederhergestellt und die aktuellen Kanalzeiten erneut angewendet.",confirmLabel:active?"URLAUB AKTIVIEREN":"URLAUB BEENDEN",cancelLabel:"ABBRECHEN",danger:active});if(!yes)return;}
+      const r=await fetch("/api/discord/channel-times/vacation",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}),j=await r.json().catch(()=>({}));
+      if(!r.ok){showToast(j.error||"Urlaubsmodus konnte nicht geändert werden.","error",8000);return;}
+      showToast(active?"Urlaubsmodus aktiv.":"Urlaubseinstellungen gespeichert.","success");renderDiscordChannelTimes();
+    }
+    $("vacationScope")?.addEventListener("change",()=>$("vacationChannelsWrap")?.classList.toggle("hidden",$("vacationScope").value!=="custom"));
+    $("vacationSave")?.addEventListener("click",()=>applyVacation(!!d.vacation?.active));
+    $("vacationToggle")?.addEventListener("click",()=>applyVacation(!d.vacation?.active));
     $("maintenanceScope")?.addEventListener("change",()=>$("maintenanceChannelsWrap")?.classList.toggle("hidden",$("maintenanceScope").value!=="custom"));
     $("maintenanceSave")?.addEventListener("click",()=>applyMaintenance(!!d.maintenance?.active));
     $("maintenanceToggle")?.addEventListener("click",()=>applyMaintenance(!d.maintenance?.active));
@@ -8639,7 +8678,7 @@ async function renderDiscordCounting(){
   const c=d.config||{},st=d.state||{},canEdit=hasCapability("discord.moderation.edit"),dis=canEdit?"":"disabled";
   const channels=d.catalog?.channels||[];
   const chOpts=channels.map(x=>`<option value="${esc(x.id)}" ${x.id===c.channelId?"selected":""}>${x.parentName?esc(x.parentName)+" › ":""}#${esc(x.name)}</option>`).join("");
-  const pauseText={night:"Nachtruhe – der Kanal ist gerade geschlossen, es wird nichts gewertet.",maintenance:"Wartungsmodus aktiv – es wird nichts gewertet.",emergency:"Notfallmodus aktiv – es wird nichts gewertet."}[d.paused]||"";
+  const pauseText={night:"Nachtruhe – der Kanal ist gerade geschlossen, es wird nichts gewertet.",maintenance:"Wartungsmodus aktiv – es wird nichts gewertet.",vacation:"Urlaubsmodus aktiv – es wird nichts gewertet.",emergency:"Notfallmodus aktiv – es wird nichts gewertet."}[d.paused]||"";
   const nr=d.nightRest;
   const nightCard=!c.channelId?"":nr?`<div class="card ${nr.enabled&&nr.timesEnabled?"":"warning"}"><strong>🌙 Nachtruhe:</strong> ${nr.enabled&&nr.timesEnabled?`Der Zählkanal ist von ${esc(nr.closeTime)} bis ${esc(nr.openTime)} Uhr geschlossen. In dieser Zeit pausiert das Spiel, der Zählstand bleibt stehen.`:`Für den Zählkanal gibt es ein Profil (${esc(nr.closeTime)}–${esc(nr.openTime)} Uhr), aber ${nr.timesEnabled?"das Profil ist ausgeschaltet":"die Kanal-Zeitsteuerung ist aus"}. Nachts kann dann weiter geschrieben werden.`}${hasCapability("discord.channel-times.view")&&moduleEnabledUi("discordChannelTimes")?' <button type="button" class="secondary" id="countingOpenTimes">Kanalzeiten öffnen</button>':""}</div>`
    :`<div class="card warning"><strong>🌙 Keine Nachtruhe eingerichtet.</strong> Für den Zählkanal gibt es noch kein Profil unter Discord → Server → Kanalzeiten. Ohne Profil kann dort auch nachts geschrieben werden.${hasCapability("discord.channel-times.view")&&moduleEnabledUi("discordChannelTimes")?' <button type="button" class="secondary" id="countingOpenTimes">Kanalzeiten öffnen</button>':""}</div>`;

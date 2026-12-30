@@ -611,6 +611,18 @@ const DEFAULT_MAINTENANCE = {
   lockMessage:discordTexts().lockMessage,
   unlockMessage:discordTexts().unlockMessage
 };
+// 9.39.0: Urlaubsmodus – eigene Texte, Kanäle und Rollen, getrennt vom Wartungsmodus.
+const DEFAULT_VACATION = {
+  active:false,
+  scope:"profiles",
+  channelIds:[],
+  roles:{member:true,administrator:false},
+  lockMessage:discordTexts().vacationLockMessage,
+  unlockMessage:discordTexts().vacationUnlockMessage,
+  returnDate:"",
+  returnTime:"08:00",
+  autoUnlock:false
+};
 const DEFAULT_CHANNEL_TIMES_STATE = {
   active:{},
   overrides:{},
@@ -618,6 +630,7 @@ const DEFAULT_CHANNEL_TIMES_STATE = {
   lastError:null,
   warningNotices:{},
   maintenance:{...DEFAULT_MAINTENANCE,activatedAt:null,snapshots:{},lastError:null},
+  vacation:{...DEFAULT_VACATION,activatedAt:null,snapshots:{},lastError:null},
   events:[]
 };
 
@@ -1023,8 +1036,30 @@ function normalizeMaintenanceScope(raw={}){
   const roles={member:hasRoles?pick("member","rekrut")===true:true,administrator:hasRoles?pick("administrator","s1")===true:false};
   return {scope,channelIds,roles};
 }
-function maintenanceRoleIds(){
-  const m=channelTimesState.maintenance||DEFAULT_MAINTENANCE,r=m.roles||{member:true,administrator:false};
+// 9.39.0: Rückkehrdatum/-zeit (Ortszeit der Kanalzeiten-Zeitzone).
+function normalizeVacationSchedule(raw={}){
+  const date=String(raw.returnDate||"").trim(),time=String(raw.returnTime||"").trim();
+  return {
+    returnDate:/^\d{4}-\d{2}-\d{2}$/.test(date)&&!Number.isNaN(Date.parse(date))&&new Date(date).toISOString().startsWith(date)?date:"",
+    returnTime:/^([01]\d|2[0-3]):[0-5]\d$/.test(time)?time:"08:00",
+    autoUnlock:raw.autoUnlock===true
+  };
+}
+// "YYYY-MM-DDTHH:MM" in der Zeitzone – direkt mit Datum/Zeit vergleichbar, auch über die Zeitumstellung.
+function localStamp(date,timezone){
+  const p=Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:timezone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(date).map(x=>[x.type,x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+}
+function vacationDue(v,date,timezone){
+  return !!(v?.active&&v.autoUnlock&&v.returnDate&&localStamp(date,timezone)>=`${v.returnDate}T${v.returnTime}`);
+}
+function renderVacationMessage(text,v){
+  return String(text).replaceAll("{datum}",v.returnDate?v.returnDate.split("-").reverse().join("."):"");
+}
+function channelsLocked(){return !!(channelTimesState.maintenance?.active||channelTimesState.vacation?.active);}
+function lockState(kind){return kind==="vacation"?channelTimesState.vacation:channelTimesState.maintenance;}
+function maintenanceRoleIds(kind="maintenance"){
+  const m=lockState(kind)||DEFAULT_MAINTENANCE,r=m.roles||{member:true,administrator:false};
   const ids=[];if(roleFlag(r,"member","rekrut")&&IDS.roles.member)ids.push(IDS.roles.member);if(roleFlag(r,"administrator","s1")&&IDS.roles.administrator)ids.push(IDS.roles.administrator);
   return ids;
 }
@@ -1035,6 +1070,7 @@ function normalizeChannelTimesState(raw={}){
     overrides:raw.overrides&&typeof raw.overrides==="object"?raw.overrides:{},
     warningNotices:raw.warningNotices&&typeof raw.warningNotices==="object"?raw.warningNotices:{},
     maintenance:{...DEFAULT_MAINTENANCE,...(raw.maintenance||{}),...normalizeMaintenanceScope(raw.maintenance||{}),snapshots:raw.maintenance?.snapshots&&typeof raw.maintenance.snapshots==="object"?raw.maintenance.snapshots:{}},
+    vacation:{...DEFAULT_VACATION,...(raw.vacation||{}),...normalizeMaintenanceScope(raw.vacation||{}),...normalizeVacationSchedule(raw.vacation||{}),snapshots:raw.vacation?.snapshots&&typeof raw.vacation.snapshots==="object"?raw.vacation.snapshots:{}},
     lastRunAt:raw.lastRunAt||null,lastError:raw.lastError||null,
     events:Array.isArray(raw.events)?raw.events.slice(-500):[]
   };
@@ -1207,6 +1243,7 @@ function countingPauseReason(){
   const cid=countingConfig.channelId;if(!cid)return null;
   if(emergencyState?.active)return "emergency";
   if(channelTimesState?.maintenance?.active)return "maintenance";
+  if(channelTimesState?.vacation?.active)return "vacation";
   if(Object.values(channelTimesState?.active||{}).some(a=>a&&a.channelId===cid))return "night";
   return null;
 }
@@ -2164,6 +2201,7 @@ async function emergencyApplyLevel(level,{actor=null,reason=null,initial=false}=
 }
 async function activateEmergencyMode({level,reason,actor,durationMinutes=0}={}){
   if(channelTimesState.maintenance?.active)throw new Error("Wartungsmodus zuerst beenden, bevor der Notfallmodus aktiviert wird.");
+  if(channelTimesState.vacation?.active)throw new Error("Urlaubsmodus zuerst beenden, bevor der Notfallmodus aktiviert wird.");
   if(emergencyState.active)throw new Error("Der Notfallmodus ist bereits aktiv. Nutze Stufe ändern oder beende ihn zuerst.");
   const cfg=emergencyLevelConfig(level);if(!cfg)throw new Error("Ungültige Notfallstufe.");
   const cleanReason=String(reason||"").trim().slice(0,500);if(!cleanReason)throw new Error("Bitte einen Grund für den Notfallmodus angeben.");
@@ -2476,7 +2514,7 @@ function channelTimeHasActiveOverride(profile){
 }
 async function maybeSendChannelTimeWarning(profile,{source="scheduler"}={}){
   if(source!=="scheduler"||!channelTimesConfig.enabled||!profile.enabled||!profile.announceWarning||!profile.warningMessage)return {sent:false,status:"disabled"};
-  if(emergencyState.active||channelTimesState.maintenance?.active||channelTimesState.active[profile.id]||channelTimeHasActiveOverride(profile))return {sent:false,status:"suppressed"};
+  if(emergencyState.active||channelsLocked()||channelTimesState.active[profile.id]||channelTimeHasActiveOverride(profile))return {sent:false,status:"suppressed"};
   if(scheduledClosed(profile,new Date()))return {sent:false,status:"already_closed"};
   const mins=channelTimeMinutesUntilClose(profile,new Date()),lead=Math.max(5,Math.min(180,Number(profile.warningMinutes||30)));
   if(mins!==lead)return {sent:false,status:"not_due"};
@@ -2491,7 +2529,7 @@ async function maybeSendChannelTimeWarning(profile,{source="scheduler"}={}){
   return {sent:true,status:"warning_sent"};
 }
 async function reconcileChannelTimes({source="scheduler",announce=true}={}){
-  if(emergencyState.active||channelTimesState.maintenance?.active)return {ok:true,status:"suspended_by_maintenance_or_emergency"};
+  if(emergencyState.active||channelsLocked())return {ok:true,status:"suspended_by_maintenance_or_emergency"};
   if(channelTimesRunning)return {ok:true,status:"already_running"};
   // 9.33.1: Während der Wartungsmodus umgeschaltet wird, startet der Zeitplan keine eigene Runde (außer dem Abgleich am Wartungsende).
   if(maintenanceChanging&&source!=="maintenance-end")return {ok:true,status:"maintenance_changing"};
@@ -2530,7 +2568,7 @@ function scheduleChannelTimes(){
   const delay=60000-(Date.now()%60000)+1500;
   channelTimesTimer=setTimeout(async()=>{
     // 9.9.0: Modul „Kanalzeiten“ aus → Kanäle bleiben, wie sie sind.
-    try{if(!moduleState.isOn("discordChannelTimes")){}else if(channelTimesState.maintenance?.active)await reconcileMaintenance();else await reconcileChannelTimes({source:"scheduler",announce:true});}
+    try{if(!moduleState.isOn("discordChannelTimes")){}else if(channelTimesState.maintenance?.active)await reconcileMaintenance();else if(channelTimesState.vacation?.active)await runVacation();else await reconcileChannelTimes({source:"scheduler",announce:true});}
     catch(err){warn("⚠️ Kanal-Zeitsteuerung:",err.message);await channelTimeLog("channel-times.error",{error:err.message,source:"scheduler"});}
     scheduleChannelTimes();
   },delay);
@@ -2554,6 +2592,7 @@ function channelTimesView(){
   return {
     ok:true,config:{...channelTimesConfig,profiles:channelTimesConfig.profiles.map(nextChannelTimeView)},
     maintenance:{...channelTimesState.maintenance,snapshots:undefined,lockedChannels:Object.keys(channelTimesState.maintenance?.snapshots||{}).length},
+    vacation:{...channelTimesState.vacation,snapshots:undefined,lockedChannels:Object.keys(channelTimesState.vacation?.snapshots||{}).length},
     state:{lastRunAt:channelTimesState.lastRunAt,lastError:channelTimesState.lastError,events:[...(channelTimesState.events||[])].reverse().slice(0,100)},
     catalog:{channels,roles:{member:{id:IDS.roles.member,name:roleById(IDS.roles.member)?.name||RT("member")},administrator:{id:IDS.roles.administrator,name:roleById(IDS.roles.administrator)?.name||RT("administrator")}}}
   };
@@ -2571,23 +2610,23 @@ async function waitForChannelPermissionsIdle(maxMs=45000){
     await new Promise(r=>setTimeout(r,250));
   }
 }
-function recordMaintenanceEvent(type,detail){
-  channelTimesState.events.push({at:now(),type,source:"maintenance",...(detail?{detail:String(detail).slice(0,500)}:{})});
+function recordMaintenanceEvent(type,detail,kind="maintenance"){
+  channelTimesState.events.push({at:now(),type,source:kind,...(detail?{detail:String(detail).slice(0,500)}:{})});
   saveChannelTimesState();
 }
-function maintenanceTargets(){
-  const m=channelTimesState.maintenance||DEFAULT_MAINTENANCE;
+function maintenanceTargets(kind="maintenance"){
+  const m=lockState(kind)||DEFAULT_MAINTENANCE;
   const channelIds=m.scope==="custom"?new Set(m.channelIds||[]):new Set(channelTimesConfig.profiles.filter(p=>p.enabled&&p.channelId).map(p=>p.channelId));
   return [...channelIds].map(id=>channelById(id)).filter(c=>c&&[0,5].includes(Number(c.type)));
 }
 function maintenanceView(){const m=channelTimesState.maintenance;return {active:!!m.active,scope:m.scope||"profiles",channelIds:m.channelIds||[],roles:m.roles||{member:true,administrator:false},lockMessage:m.lockMessage,unlockMessage:m.unlockMessage,activatedAt:m.activatedAt,lastError:m.lastError,lockedChannels:Object.keys(m.snapshots||{}).length};}
-async function reconcileMaintenance(){
-  const m=channelTimesState.maintenance;if(!m.active||maintenanceRunning)return;
+async function reconcileMaintenance(kind="maintenance"){
+  const m=lockState(kind);if(!m.active||maintenanceRunning)return;
   maintenanceRunning=true;
   try{
     await verifyGuildConfiguration();
-    for(const channel of maintenanceTargets()){
-      for(const roleId of maintenanceRoleIds()){
+    for(const channel of maintenanceTargets(kind)){
+      for(const roleId of maintenanceRoleIds(kind)){
         const key=`${channel.id}:${roleId}`;
         if(!m.snapshots[key]){
           m.snapshots[key]=snapshotOverwrite(channel,roleId);
@@ -2605,8 +2644,8 @@ async function reconcileMaintenance(){
 }
 // 9.31.4: vorgemerkte Freigabe-Meldung senden. Erfolgreich belieferte Kanäle fallen heraus; nach drei Versuchen wird
 // aufgegeben (Fehler in lastError), damit nach einem Neustart nicht wiederholt gepostet wird.
-async function sendPendingUnlockMessage(){
-  const m=channelTimesState.maintenance,p=m?.unlockPending;
+async function sendPendingUnlockMessage(kind="maintenance"){
+  const m=lockState(kind),p=m?.unlockPending;
   if(!p||m.active)return {sent:0,left:0};
   p.attempts=Number(p.attempts||0)+1;
   const left=[],errors=[];let sent=0;
@@ -2618,7 +2657,7 @@ async function sendPendingUnlockMessage(){
   if(errors.length)m.lastError=`Freigabe-Meldung nicht gesendet (${errors.join("; ")})${left.length&&p.attempts<3?" – wird wiederholt":""}`;
   saveChannelTimesState();
   // 9.33.1: im Ereignisprotokoll festhalten, damit der Ausgang auch später noch nachvollziehbar ist
-  recordMaintenanceEvent(errors.length?"unlock_message_error":"unlock_message",errors.length?m.lastError:`Freigabe-Meldung in ${sent} Kanal/Kanäle gesendet`);
+  recordMaintenanceEvent(errors.length?"unlock_message_error":"unlock_message",errors.length?m.lastError:`Freigabe-Meldung in ${sent} Kanal/Kanäle gesendet`,kind);
   if(errors.length)warn("⚠️ Freigabe-Meldung:",m.lastError);
   return {sent,left:left.length};
 }
@@ -2629,41 +2668,71 @@ async function setMaintenance(body){
   catch(e){recordMaintenanceEvent("maintenance_error",`${body?.active===true?"Einschalten":body?.active===false?"Ausschalten":"Speichern"}: ${e.message}`);throw e;}
   finally{maintenanceChanging=false;}
 }
-async function setMaintenanceLocked(body){
-  const m=channelTimesState.maintenance;
+// 9.39.0: Urlaubsmodus. Gleiche Sperrlogik wie der Wartungsmodus, eigener Zustand.
+async function setVacation(body){
+  await waitForChannelPermissionsIdle();
+  maintenanceChanging=true;
+  try{return await setMaintenanceLocked(body,"vacation");}
+  catch(e){recordMaintenanceEvent("vacation_error",`${body?.active===true?"Einschalten":body?.active===false?"Ausschalten":"Speichern"}: ${e.message}`,"vacation");throw e;}
+  finally{maintenanceChanging=false;}
+}
+// Minütlich und beim Start: am Rückkehrdatum freigeben, sonst die Sperre halten.
+// Ist die NAS zum Termin aus, holt der erste Lauf nach dem Start die Freigabe nach.
+async function runVacation(){
+  const v=channelTimesState.vacation;
+  if(!v.active||maintenanceChanging)return;
+  if(vacationDue(v,new Date(),channelTimesConfig.timezone))await setVacation({active:false,returnReached:true});
+  else await reconcileMaintenance("vacation");
+}
+async function setMaintenanceLocked(body,kind="maintenance"){
+  const vacation=kind==="vacation",modeName=vacation?"Urlaubsmodus":"Wartungsmodus";
+  const m=lockState(kind),other=lockState(vacation?"maintenance":"vacation");
   const active=body.active===true;
-  if(typeof body.active!=="boolean")throw new Error("Wartungsstatus fehlt.");
+  if(typeof body.active!=="boolean")throw new Error(`Status für den ${modeName} fehlt.`);
   const lockMessage=String(body.lockMessage??m.lockMessage).trim().slice(0,1800);
   const unlockMessage=String(body.unlockMessage??m.unlockMessage).trim().slice(0,1800);
   if(!lockMessage||!unlockMessage)throw new Error("Sperr- und Entsperrtext müssen ausgefüllt sein.");
+  // 9.39.0: Termin und Automatik des Urlaubsmodus. Fehlende Angaben bleiben wie gespeichert.
+  let schedule=null;
+  if(vacation){
+    schedule=normalizeVacationSchedule({returnDate:body.returnDate??m.returnDate,returnTime:body.returnTime??m.returnTime,autoUnlock:body.autoUnlock??m.autoUnlock});
+    if(body.returnDate&&!schedule.returnDate)throw new Error("Das Rückkehrdatum ist ungültig.");
+    if(active){
+      if(schedule.autoUnlock&&!schedule.returnDate)throw new Error("Für die automatische Freigabe bitte ein Rückkehrdatum eintragen.");
+      if(!schedule.returnDate&&(lockMessage+unlockMessage).includes("{datum}"))throw new Error("Die Texte enthalten {datum}. Bitte ein Rückkehrdatum eintragen oder den Platzhalter entfernen.");
+      if(schedule.autoUnlock&&localStamp(new Date(),channelTimesConfig.timezone)>=`${schedule.returnDate}T${schedule.returnTime}`)throw new Error("Der Rückkehrtermin liegt in der Vergangenheit.");
+    }
+  }
   // Umfang (Kanäle/Rollen) nur ändern, solange keine Sperre aktiv ist; sonst würden Snapshots verwaist.
   const hasScope=body.scope!==undefined||body.channelIds!==undefined||body.roles!==undefined;
   let nextScope=null;
   if(hasScope){
     nextScope=normalizeMaintenanceScope({scope:body.scope??m.scope,channelIds:body.channelIds??m.channelIds,roles:body.roles??m.roles});
     const changed=JSON.stringify(nextScope)!==JSON.stringify({scope:m.scope,channelIds:m.channelIds||[],roles:m.roles});
-    if(m.active&&changed)throw new Error("Kanäle und Rollen des Wartungsmodus können nur geändert werden, solange er nicht aktiv ist.");
+    if(m.active&&changed)throw new Error(`Kanäle und Rollen des ${modeName} können nur geändert werden, solange er nicht aktiv ist.`);
     if(nextScope.scope==="custom"){
-      if(!nextScope.channelIds.length)throw new Error("Bitte mindestens einen Kanal für den Wartungsmodus auswählen.");
+      if(!nextScope.channelIds.length)throw new Error(`Bitte mindestens einen Kanal für den ${modeName} auswählen.`);
       for(const id of nextScope.channelIds){const c=channelById(id);if(!c)throw new Error(`Kanal ${id} nicht gefunden.`);if(![0,5].includes(Number(c.type)))throw new Error(`#${c.name} ist kein Textkanal.`);}
     }
-    if(!nextScope.roles.member&&!nextScope.roles.administrator)throw new Error("Bitte mindestens eine Rolle für den Wartungsmodus auswählen.");
+    if(!nextScope.roles.member&&!nextScope.roles.administrator)throw new Error(`Bitte mindestens eine Rolle für den ${modeName} auswählen.`);
     if((nextScope.roles.member&&!IDS.roles.member)||(nextScope.roles.administrator&&!IDS.roles.administrator))throw new Error("Die gewählte Rolle ist auf dem Server nicht konfiguriert.");
     if(!m.active)Object.assign(m,nextScope);
   }
+  if(schedule)Object.assign(m,schedule);
   if(active&&!m.active){
-    if(emergencyState.active)throw new Error("Während des Notfallmodus ist der Wartungsmodus nicht verfügbar.");
+    if(emergencyState.active)throw new Error(`Während des Notfallmodus ist der ${modeName} nicht verfügbar.`);
+    if(other?.active)throw new Error(vacation?"Bitte zuerst den Wartungsmodus beenden.":"Der Urlaubsmodus ist aktiv. Bitte zuerst den Urlaubsmodus beenden.");
     await verifyGuildConfiguration();
-    if(!maintenanceTargets().length)throw new Error(m.scope==="custom"?"Bitte mindestens einen Kanal für den Wartungsmodus auswählen.":"Bitte zunächst mindestens ein aktives Kanalprofil einrichten oder im Wartungsmodus eigene Kanäle auswählen.");
-    if(!maintenanceRoleIds().length)throw new Error("Bitte mindestens eine Rolle für den Wartungsmodus auswählen.");
+    if(!maintenanceTargets(kind).length)throw new Error(m.scope==="custom"?`Bitte mindestens einen Kanal für den ${modeName} auswählen.`:`Bitte zunächst mindestens ein aktives Kanalprofil einrichten oder im ${modeName} eigene Kanäle auswählen.`);
+    if(!maintenanceRoleIds(kind).length)throw new Error(`Bitte mindestens eine Rolle für den ${modeName} auswählen.`);
     m.active=true;m.activatedAt=now();m.lastError=null;
     m.lockMessage=lockMessage;m.unlockMessage=unlockMessage;
     saveChannelTimesState(); // fail-closed intent before Discord API changes
     try{
       // Announce before denying messages so the notice is visible even with restrictive channel rules.
-      for(const ch of maintenanceTargets())await sendChannelMessage(ch.id,lockMessage);
-      await reconcileMaintenance();
-      channelTimesState.events.push({at:now(),type:"maintenance_on",source:"manual"});saveChannelTimesState();
+      for(const ch of maintenanceTargets(kind))await sendChannelMessage(ch.id,vacation?renderVacationMessage(lockMessage,m):lockMessage);
+      await reconcileMaintenance(kind);
+      channelTimesState.events.push({at:now(),type:vacation?"vacation_on":"maintenance_on",source:"manual"});saveChannelTimesState();
     }catch(e){m.lastError=e.message;saveChannelTimesState();throw e;}
   }else if(!active&&m.active){
     // Keep active flag until all permissions are restored; retry is possible after partial errors.
@@ -2676,25 +2745,25 @@ async function setMaintenanceLocked(body){
     // 9.31.4: Die Freigabe-Meldung wird vorgemerkt, bevor die Wartung als beendet gilt. Bisher ging sie verloren, wenn der
     // anschließende Kanalzeiten-Abgleich (z. B. Nachtruhe) oder ein Senden scheiterte: Der Wiederholungsaufruf fand die
     // Wartung bereits beendet vor und schickte nichts mehr. Jetzt: erst melden, dann Kanalzeiten; Fehler brechen nichts ab.
-    m.unlockPending={message:unlockMessage,channelIds:maintenanceTargets().map(c=>c.id),attempts:0,at:now()};
+    m.unlockPending={message:vacation?renderVacationMessage(unlockMessage,m):unlockMessage,channelIds:maintenanceTargets(kind).map(c=>c.id),attempts:0,at:now()};
     m.active=false;m.activatedAt=null;m.lastError=null;
     m.lockMessage=lockMessage;m.unlockMessage=unlockMessage;saveChannelTimesState();
-    await sendPendingUnlockMessage();
+    await sendPendingUnlockMessage(kind);
     // Apply the current schedule after maintenance; it may need to close a channel again.
     try{
       await verifyGuildConfiguration();
       await reconcileChannelTimes({source:"maintenance-end",announce:false});
-    }catch(e){m.lastError=`Kanalzeiten nach der Wartung: ${e.message}`;saveChannelTimesState();recordMaintenanceEvent("maintenance_error",m.lastError);}
-    channelTimesState.events.push({at:now(),type:"maintenance_off",source:"manual"});saveChannelTimesState();
+    }catch(e){m.lastError=`Kanalzeiten nach der Wartung: ${e.message}`;saveChannelTimesState();recordMaintenanceEvent("maintenance_error",m.lastError,kind);}
+    channelTimesState.events.push({at:now(),type:vacation?"vacation_off":"maintenance_off",source:body.returnReached?"automatic":"manual"});saveChannelTimesState();
   }else{
     m.lockMessage=lockMessage;m.unlockMessage=unlockMessage;saveChannelTimesState();
-    if(!active&&!m.active&&m.unlockPending)await sendPendingUnlockMessage(); // Wiederholung einer noch offenen Freigabe-Meldung
+    if(!active&&!m.active&&m.unlockPending)await sendPendingUnlockMessage(kind); // Wiederholung einer noch offenen Freigabe-Meldung
   }
-  return maintenanceView();
+  return vacation?channelTimesView().vacation:maintenanceView();
 }
 
 async function updateChannelTimesConfig(raw){
-  if(channelTimesState.maintenance?.active)throw new Error("Kanalprofile können während des Wartungsmodus nicht geändert werden.");
+  if(channelsLocked())throw new Error("Kanalprofile können während des Wartungs- oder Urlaubsmodus nicht geändert werden.");
   const next=normalizeChannelTimesConfig(raw||{});
   // Validate timezone and profiles.
   try{new Intl.DateTimeFormat("de-DE",{timeZone:next.timezone}).format(new Date());}catch{throw new Error("Ungültige Zeitzone.");}
@@ -2721,7 +2790,7 @@ async function updateChannelTimesConfig(raw){
   return channelTimesView();
 }
 async function manualChannelTimeAction(profileId,action){
-  if(channelTimesState.maintenance?.active)throw new Error("Während der Wartung dürfen Kanalzeiten nicht manuell geöffnet werden.");
+  if(channelsLocked())throw new Error("Während Wartung oder Urlaub dürfen Kanalzeiten nicht manuell geschaltet werden.");
   const profile=channelTimesConfig.profiles.find(x=>x.id===profileId);if(!profile)throw new Error("Zeitprofil nicht gefunden.");
   if(!["close","open","clear_override"].includes(action))throw new Error("Ungültige Aktion.");
   if(action==="clear_override"){delete channelTimesState.overrides[profile.id];saveChannelTimesState();return reconcileChannelTimes({source:"manual-override-end",announce:false});}
@@ -3915,8 +3984,8 @@ scheduleEmergencyCheck();
 setTimeout(()=>reconcileEmergencyMode({source:"startup"}).catch(err=>warn("⚠️ Notfallmodus beim Start:",err.message)),4000);
 scheduleChannelTimes();
 setTimeout(()=>{if(!moduleState.isOn("discordChannelTimes"))return; // 9.9.0
-(channelTimesState.maintenance?.active?reconcileMaintenance():reconcileChannelTimes({source:"startup",announce:false})).catch(async err=>{warn("⚠️ Kanal-Zeitsteuerung beim Start:",err.message);await channelTimeLog("channel-times.error",{error:err.message,source:"startup"});});
-if(channelTimesState.maintenance?.unlockPending)sendPendingUnlockMessage().catch(err=>warn("⚠️ Freigabe-Meldung beim Start:",err.message));},8000); // 9.31.4
+(channelTimesState.maintenance?.active?reconcileMaintenance():channelTimesState.vacation?.active?runVacation():reconcileChannelTimes({source:"startup",announce:false})).catch(async err=>{warn("⚠️ Kanal-Zeitsteuerung beim Start:",err.message);await channelTimeLog("channel-times.error",{error:err.message,source:"startup"});});
+for(const kind of ["maintenance","vacation"])if(channelTimesState[kind]?.unlockPending)sendPendingUnlockMessage(kind).catch(err=>warn("⚠️ Freigabe-Meldung beim Start:",err.message));},8000); // 9.31.4
 setTimeout(()=>sendDiscordLogEvent("system.bot_ready",{}).catch(()=>{}),10000);}
     else if(payload.t==="INTERACTION_CREATE") {if(!await memberMapInteraction(payload.d)&&!await wordAddInteraction(payload.d)&&!await adminInteraction(payload.d)&&!await levelInteraction(payload.d))await handleReportInteraction(payload.d);}
     else if(payload.t==="GUILD_MEMBER_ADD"&&payload.d?.guild_id===IDS.guild) await trackMemberAdd(payload.d);
@@ -5681,6 +5750,11 @@ const api=http.createServer(async(req,res)=>{
       if(!state.cache.channels.length)await verifyGuildConfiguration();
       res.statusCode=200;res.end(JSON.stringify(channelTimesView(),null,2));
     }catch(err){res.statusCode=500;res.end(JSON.stringify({ok:false,error:err.message},null,2));}
+    return;
+  }
+  if(requestUrl.pathname==="/channel-times/vacation"&&req.method==="PUT"){
+    try{const body=await readRequestJson(req);delete body?.returnReached;res.statusCode=200;res.end(JSON.stringify({ok:true,vacation:await setVacation(body||{})}));}
+    catch(e){res.statusCode=400;res.end(JSON.stringify({ok:false,error:e.message}));}
     return;
   }
   if(requestUrl.pathname==="/channel-times/maintenance"&&req.method==="PUT"){

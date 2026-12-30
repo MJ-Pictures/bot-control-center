@@ -2,6 +2,14 @@
 
 Dieses Dokument wird aus `public/changelog.json` erzeugt, dem Protokoll, das auch die Oberfläche anzeigt. Die neueste Version steht oben.
 
+## 9.39.0 – 2026-12-30
+
+**Urlaubsmodus für Discord-Kanäle**
+
+- Neu unter Discord → Kanalzeiten: der Urlaubsmodus mit eigenen Sperr- und Entsperrtexten, eigener Kanalauswahl und eigenen Rollen. Die Sperre bleibt bestehen, auch wenn der Server (NAS) ausgeschaltet ist.
+- Rückkehrdatum und Uhrzeit: {datum} in den Texten wird durch das Datum ersetzt. Wahlweise gibt der Bot zum Termin automatisch frei; war der Server dann aus, holt er das nach dem Start nach.
+- Während des Urlaubs pausieren Nachtruhe und Zählspiel, und ein Update startet keinen Wartungsmodus. Urlaubs-, Wartungs- und Notfallmodus schließen sich gegenseitig aus.
+
 ## 9.38.2 – 2026-12-19
 
 **Kanalpunkte: Bild, Video und Ton im Alert**

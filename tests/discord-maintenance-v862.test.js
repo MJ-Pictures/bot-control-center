@@ -17,12 +17,12 @@ test('Wartungsmodus benutzt unveränderte Discord-Rechte und persistierte Snapsh
 test('Wartungsdaten werden beim relationalen PostgreSQL-Speichern erhalten',()=>{
  assert.match(pg,/maintenance:x\.maintenance&&typeof x\.maintenance/);
  assert.match(pg,/maintenance:meta\.rows\[0\]\.warning_state\?\.maintenance/);
- assert.match(pg,/JSON\.stringify\(\{notices:state\.warningNotices\|\|\{\},maintenance:state\.maintenance\|\|\{\}\}\)/);
+ assert.match(pg,/JSON\.stringify\(\{notices:state\.warningNotices\|\|\{\},maintenance:state\.maintenance\|\|\{\},vacation:state\.vacation\|\|\{\}\}\)/);
 });
 test('Neustart gleicht Wartungssperre vor den Kanalzeiten ab',()=>{
- assert.match(discord,/channelTimesState\.maintenance\?\.active\?reconcileMaintenance\(\):reconcileChannelTimes/);
- assert.match(discord,/if\(emergencyState\.active\|\|channelTimesState\.maintenance\?\.active\)return/);
- assert.match(discord,/Während der Wartung dürfen Kanalzeiten nicht manuell geöffnet werden/);
+ assert.match(discord,/channelTimesState\.maintenance\?\.active\?reconcileMaintenance\(\):channelTimesState\.vacation\?\.active\?runVacation\(\):reconcileChannelTimes/);
+ assert.match(discord,/if\(emergencyState\.active\|\|channelsLocked\(\)\)return/);
+ assert.match(discord,/Während Wartung oder Urlaub dürfen Kanalzeiten nicht manuell geschaltet werden/);
 });
 test('API wird durch die bestehenden Edit-Capabilities geschützt',()=>{
  assert.match(api,/"\/api\/discord\/channel-times\/maintenance"/);
