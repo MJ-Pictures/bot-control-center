@@ -50,6 +50,8 @@ function cspHeaders(pathname,{publicBaseUrl=""}={}){
   if(kind==="member-map")return {"Content-Security-Policy":MEMBER_MAP_ENFORCED};
   if(kind==="chat-overlay")return {"Content-Security-Policy":CHAT_OVERLAY_ENFORCED};
   if(kind==="stube-overlay")return {"Content-Security-Policy":stubeOverlayCsp(publicBaseUrl)};
+  // 9.38.2: Alert-Overlay spielt Bilder, Videos und Töne vom eigenen Server ab.
+  if(kind==="overlay"&&String(pathname||"")==="/rewards/overlay")return {"Content-Security-Policy":OVERLAY_ENFORCED.replace("img-src 'self' data:;","img-src 'self' data:; media-src 'self';")};
   if(kind==="overlay")return {"Content-Security-Policy":OVERLAY_ENFORCED};
   return {"Content-Security-Policy":APP_ENFORCED};
 }

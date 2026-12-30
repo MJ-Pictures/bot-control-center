@@ -4,6 +4,7 @@
 // Alles Twitch-Seitige kommt als Funktion hinein (setStatus, fetchOpen) und ist ohne Twitch testbar.
 // Die Zuschauereingabe (user_input) einer Einlösung wird nirgends gespeichert oder weitergegeben.
 const { createSseLimiter, rejectTooMany } = require("../shared/sse-limits");
+const alertMedia = require("./alert-media");
 
 const ID_RE = /^[A-Za-z0-9-]{8,64}$/;
 const DEFAULT_CONFIG = Object.freeze({ durationSeconds: 8 });
@@ -27,6 +28,8 @@ function createRewardActions({ read, write, now = () => Date.now(), setStatus, f
   const rules = {};
   for (const [id, r] of Object.entries(raw.rules && typeof raw.rules === "object" ? raw.rules : {})) {
     if (ID_RE.test(id)) rules[id] = { alert: r?.alert === true, task: r?.task === true, text: cleanText(r?.text, LIMITS.textMax) };
+    const m = r?.media;   // 9.38.2: Datei für den Alert (Bild, Video, Ton)
+    if (rules[id] && m && alertMedia.FILE_RE.test(String(m.file || ""))) rules[id].media = { file: m.file, kind: alertMedia.kindForFile(m.file), bytes: Math.max(0, Number(m.bytes) || 0), name: cleanText(m.name, 60) };
   }
   let tasks = Array.isArray(raw.tasks) ? raw.tasks.filter(t => t && ID_RE.test(String(t.id || ""))).map(t => ({
     id: String(t.id), rewardId: String(t.rewardId || ""), title: cleanText(t.title, LIMITS.titleMax), cost: Number(t.cost) || 0,
@@ -53,6 +56,8 @@ function createRewardActions({ read, write, now = () => Date.now(), setStatus, f
   }
   const getConfig = () => ({ ...config });
   const ruleFor = id => rules[id] || { ...DEFAULT_RULE };
+  const mediaPayload = rule => (rule.media ? { url: `/rewards/media/${rule.media.file}`, kind: rule.media.kind } : null);
+  const stillUsed = file => Object.values(rules).some(r => r.media?.file === file);
   function view() {
     const open = tasks.filter(t => t.status === "open").sort((a, b) => a.at.localeCompare(b.at));
     const finished = tasks.filter(t => t.status !== "open").sort((a, b) => String(b.doneAt || "").localeCompare(String(a.doneAt || ""))).slice(0, 15);
@@ -71,13 +76,27 @@ function createRewardActions({ read, write, now = () => Date.now(), setStatus, f
     const id = String(rewardId || "").trim();
     if (!ID_RE.test(id)) throw fail("Belohnung unbekannt.");
     if (typeof input?.alert !== "boolean" || typeof input?.task !== "boolean") throw fail("Alert und Aufgabe müssen explizit ein- oder ausgeschaltet sein.");
-    rules[id] = { alert: input.alert, task: input.task, text: cleanText(input.text, LIMITS.textMax) };
+    rules[id] = { alert: input.alert, task: input.task, text: cleanText(input.text, LIMITS.textMax), ...(rules[id]?.media ? { media: rules[id].media } : {}) };
     persist();
     return { ...rules[id] };
   }
+  // Liefert die Mediendatei, die danach von keiner Belohnung mehr gebraucht wird (zum Löschen vom Datenträger), sonst null.
   function removeRule(rewardId) {
-    const id = String(rewardId || "").trim();
+    const id = String(rewardId || "").trim(), old = rules[id]?.media?.file || null;
     if (rules[id]) { delete rules[id]; persist(); }
+    return old && !stillUsed(old) ? old : null;
+  }
+  // 9.38.2: Mediendatei einer Belohnung setzen (meta = Ergebnis von alertMedia.detect plus name) oder mit null entfernen.
+  function setMedia(rewardId, meta) {
+    const id = String(rewardId || "").trim();
+    if (!ID_RE.test(id)) throw fail("Belohnung unbekannt.");
+    if (!rules[id] && Object.keys(rules).length >= 100) throw fail("Es sind schon 100 Belohnungen eingerichtet.");
+    const rule = rules[id] || (rules[id] = { ...DEFAULT_RULE });
+    const old = rule.media?.file || null;
+    if (meta) rule.media = { file: meta.file, kind: meta.kind, bytes: meta.bytes, name: cleanText(meta.name, 60) };
+    else delete rule.media;
+    persist();
+    return { orphan: old && old !== rule.media?.file && !stillUsed(old) ? old : null, rule: { ...rule } };
   }
 
   // Eine Einlösung vom Twitch-Ereignis (channel.channel_points_custom_reward_redemption.add).
@@ -99,7 +118,7 @@ function createRewardActions({ read, write, now = () => Date.now(), setStatus, f
       task = true;
     }
     if (rule.alert) {
-      broadcast("alert", { id: ++nextId, user, title, cost, message: renderMessage(rule.text, { user, title, cost }), task });
+      broadcast("alert", { id: ++nextId, user, title, cost, message: renderMessage(rule.text, { user, title, cost }), task, media: mediaPayload(rule) });
       alert = true;
     }
     persist();
@@ -152,9 +171,12 @@ function createRewardActions({ read, write, now = () => Date.now(), setStatus, f
     return { ...view(), sync: { added, closed, failed } };
   }
 
-  function test(name) {
+  // Test-Alert; mit rewardId wie bei einer echten Einlösung dieser Belohnung (gespeicherter Text und gespeicherte Datei).
+  function test(name, rewardId) {
     const user = cleanText(name, LIMITS.nameMax) || "Testperson";
-    broadcast("alert", { id: ++nextId, user, title: "Beispiel-Belohnung", cost: 500, message: renderMessage("", { user, title: "Beispiel-Belohnung", cost: 500 }), task: false });
+    const rule = rewardId && rules[String(rewardId)] ? rules[String(rewardId)] : { ...DEFAULT_RULE };
+    const title = "Beispiel-Belohnung", cost = 500;
+    broadcast("alert", { id: ++nextId, user, title, cost, message: renderMessage(rule.text, { user, title, cost }), task: false, media: mediaPayload(rule) });
     return true;
   }
   function openCount() { return tasks.filter(t => t.status === "open").length; }
@@ -171,7 +193,7 @@ function createRewardActions({ read, write, now = () => Date.now(), setStatus, f
     req.on("close", cleanup);
     res.on("close", cleanup);
   }
-  return { view, configure, getConfig, setRule, removeRule, handleRedeem, resolve, dismiss, syncOpen, test, openCount, addSseClient };
+  return { view, configure, getConfig, setRule, removeRule, setMedia, handleRedeem, resolve, dismiss, syncOpen, test, openCount, addSseClient };
 }
 
 module.exports = { createRewardActions, renderMessage, DEFAULT_RULE, LIMITS };

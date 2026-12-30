@@ -12,6 +12,7 @@ const { createTimetable } = require("./timetable"); // 9.33.0
 const { createChatMap } = require("./chat-map"); // 9.35.0
 const { createFollowerAlert } = require("./follower-alert");
 const { createRewardActions } = require("./reward-actions");   // 9.38.1
+const alertMedia = require("./alert-media");   // 9.38.2
 const { createChatOverlay, createBadgeCache } = require("./chat-overlay");
 const accessProfiles = require("./access-profiles");
 const { createEmoteCache } = require("./chat-emotes");
@@ -644,6 +645,24 @@ stubenkontrolle.ensureFile();
 twitchEvents.registerChatCommands(STUBENKONTROLLE_CHAT_COMMANDS,"Stubenkontrolle",(ev,msg)=>moduleOn("stubenkontrolle")?stubenkontrolle.handleChat(ev,msg):false);
 // 9.11.0: Die vier anpassbaren Spielbefehle (Runde, Kontostand, Rangliste, Hilfe) kommen aus dem Installationsprofil.
 twitchEvents.registerDynamicChatCommands(()=>Object.values(installationProfile().game.commands),"Stubenkontrolle",(ev,msg)=>moduleOn("stubenkontrolle")?stubenkontrolle.handleChat(ev,msg):false);
+// 9.38.2: Medien für Alerts liegen als Dateien unter /data/alert-media (Name = Inhalts-Hash). Nicht in der JSON-Sicherung, aber im Datenordner.
+const ALERT_MEDIA_DIR=path.join(DATA_DIR,"alert-media");
+function saveAlertMedia(buf,checked){
+  fs.mkdirSync(ALERT_MEDIA_DIR,{recursive:true});
+  const dest=path.join(ALERT_MEDIA_DIR,checked.file),tmp=path.join(ALERT_MEDIA_DIR,`.${checked.file}.${process.pid}.tmp`);
+  fs.writeFileSync(tmp,buf,{mode:0o640});fs.renameSync(tmp,dest);
+}
+function removeAlertMedia(file){
+  if(!file||!alertMedia.FILE_RE.test(String(file)))return;
+  try{fs.unlinkSync(path.join(ALERT_MEDIA_DIR,file));}catch{/* schon weg */}
+}
+async function readUploadBody(req,maxBytes){
+  const declared=Number(req.headers["content-length"]||0),msg=`Die Datei ist größer als ${Math.round(maxBytes/1048576)} MB.`;
+  if(Number.isFinite(declared)&&declared>maxBytes)throw new HttpInputError(msg,413);
+  const chunks=[];let total=0;
+  for await(const c of req){total+=c.length;if(total>maxBytes)throw new HttpInputError(msg,413);chunks.push(c);}
+  return Buffer.concat(chunks);
+}
 // 9.38.1: Kanalpunkte-Einlösungen → Alert-Overlay und Aufgabenliste (Modul „Kanalpunkte“). setStatus/fetchOpen laufen über den Twitch-Bot.
 const rewardActions=createRewardActions({
   read:()=>readJson(FILES.rewardActions,{}),
@@ -5617,6 +5636,21 @@ const server = http.createServer(async (req, res) => {
     }
     // 9.38.1: Alert-Overlay für Kanalpunkte-Einlösungen (öffentlich, ohne Daten außer der laufenden Meldung)
     if (u.pathname === "/rewards/overlay" && req.method === "GET") return send(res,200,fs.readFileSync(path.join(PUBLIC_DIR,"reward-alert-overlay.html")),"text/html; charset=utf-8");
+    // 9.38.2: Mediendatei eines Alerts (öffentlich wie das Overlay; Dateiname = Inhalts-Hash). Mit Bereichsanfragen für Video.
+    const mediaFile=/^\/rewards\/media\/([0-9a-f]{24}\.[a-z0-9]{3,4})$/.exec(u.pathname);
+    if (mediaFile && (req.method==="GET"||req.method==="HEAD") && moduleOn("channelRewards") && alertMedia.FILE_RE.test(mediaFile[1])) {
+      let data;try{data=fs.readFileSync(path.join(ALERT_MEDIA_DIR,mediaFile[1]));}catch{return send(res,404,"Not found","text/plain",{"Cache-Control":"no-store"});}
+      const mime=alertMedia.mimeForFile(mediaFile[1]),hdr={"Content-Type":mime,"X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; sandbox","Content-Disposition":"inline","Accept-Ranges":"bytes","Cache-Control":"public, max-age=86400, immutable"};
+      const range=/^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range||""));
+      if(range&&(range[1]||range[2])){
+        let start=range[1]===""?Math.max(0,data.length-Number(range[2])):Number(range[1]),end=range[1]===""||range[2]===""?data.length-1:Math.min(Number(range[2]),data.length-1);
+        if(!(start<=end)||start>=data.length){res.writeHead(416,{"Content-Range":`bytes */${data.length}`});return res.end();}
+        res.writeHead(206,{...hdr,"Content-Range":`bytes ${start}-${end}/${data.length}`,"Content-Length":end-start+1});
+        return res.end(req.method==="HEAD"?undefined:data.subarray(start,end+1));
+      }
+      res.writeHead(200,{...hdr,"Content-Length":data.length});
+      return res.end(req.method==="HEAD"?undefined:data);
+    }
     if (u.pathname === "/api/rewards/public/state" && req.method === "GET") return json(res,200,{enabled:moduleOn("channelRewards")});
     if (u.pathname === "/api/rewards/public/stream" && req.method === "GET") return rewardActions.addSseClient(res,req,clientIp(req));
     if (u.pathname === "/follower-alert/overlay" && req.method === "GET") {
@@ -5762,10 +5796,28 @@ const server = http.createServer(async (req, res) => {
           if(!status.hasToken||!status.hasScope)return json(res,200,{status,rewards:[],limit:50});
           return json(res,200,{status,...(await twitchRuntime.rewardsList())});
         }
+        // 9.38.2: Datei für den Alert hochladen (roher Dateiinhalt) oder entfernen
+        const mediaRoute=/^\/api\/rewards\/media\/([A-Za-z0-9-]{8,64})$/.exec(u.pathname);
+        if(mediaRoute&&(req.method==="PUT"||req.method==="DELETE")){
+          const rewardId=mediaRoute[1];
+          if(req.method==="DELETE"){
+            const out=rewardActions.setMedia(rewardId,null);removeAlertMedia(out.orphan);
+            audit(actor,"rewards.media.removed",{section:"rewards",rewardId});
+            return json(res,200,rewardActions.view());
+          }
+          const buf=await readUploadBody(req,alertMedia.MAX_BYTES.video+1024);
+          const checked=alertMedia.detect(buf);
+          if(!checked.ok)return json(res,400,{error:checked.error});
+          const rawName=String(req.headers["x-file-name"]||"");let name="";try{name=decodeURIComponent(rawName);}catch{name="";}
+          saveAlertMedia(buf,checked);
+          const out=rewardActions.setMedia(rewardId,{...checked,name});removeAlertMedia(out.orphan);
+          audit(actor,"rewards.media.set",{section:"rewards",rewardId,kind:checked.kind,mime:checked.mime,bytes:checked.bytes});
+          return json(res,200,rewardActions.view());
+        }
         const body=write?await readBody(req):{};
         if(u.pathname==="/api/rewards/create"&&req.method==="POST")return json(res,200,await twitchRuntime.rewardsCreate(body,actor));
         if(u.pathname==="/api/rewards/update"&&req.method==="POST")return json(res,200,await twitchRuntime.rewardsUpdate(String(body?.id||""),body?.changes||{},actor));
-        if(u.pathname==="/api/rewards/delete"&&req.method==="POST"){const out=await twitchRuntime.rewardsDelete(String(body?.id||""),actor);rewardActions.removeRule(String(body?.id||""));return json(res,200,out);}
+        if(u.pathname==="/api/rewards/delete"&&req.method==="POST"){const out=await twitchRuntime.rewardsDelete(String(body?.id||""),actor);removeAlertMedia(rewardActions.removeRule(String(body?.id||"")));return json(res,200,out);}
         // 9.38.1: Zuordnung je Belohnung, Aufgabenliste, Alert-Overlay
         if(u.pathname==="/api/rewards/actions"&&req.method==="GET")return json(res,200,{...rewardActions.view(),overlayUrl:publicBaseUrl()?`${publicBaseUrl()}/rewards/overlay`:"/rewards/overlay"});
         if(u.pathname==="/api/rewards/rule"&&req.method==="POST"){rewardActions.setRule(body?.rewardId,body);audit(actor,"rewards.rule.set",{section:"rewards",rewardId:String(body?.rewardId||"").slice(0,64),alert:body?.alert===true,task:body?.task===true});return json(res,200,rewardActions.view());}
@@ -5776,7 +5828,7 @@ const server = http.createServer(async (req, res) => {
         }
         if(u.pathname==="/api/rewards/sync"&&req.method==="POST")return json(res,200,await rewardActions.syncOpen(actor));
         if(u.pathname==="/api/rewards/alert-config"&&req.method==="POST"){rewardActions.configure(body);return json(res,200,rewardActions.view());}
-        if(u.pathname==="/api/rewards/alert-test"&&req.method==="POST"){rewardActions.test(body?.userName||textsPublic().testName);return json(res,200,{ok:true});}
+        if(u.pathname==="/api/rewards/alert-test"&&req.method==="POST"){rewardActions.test(body?.userName||textsPublic().testName,body?.rewardId);return json(res,200,{ok:true});}
         return json(res,404,{error:"Unbekannte Kanalpunkte-Schnittstelle."});
       }catch(e){return json(res,e.unreachable?503:400,{error:e.message});}   // nie 401/403 an den Browser: das würde als abgelaufene Sitzung gelten
     }

@@ -2,6 +2,14 @@
 
 Dieses Dokument wird aus `public/changelog.json` erzeugt, dem Protokoll, das auch die Oberfläche anzeigt. Die neueste Version steht oben.
 
+## 9.38.2 – 2026-12-19
+
+**Kanalpunkte: Bild, Video und Ton im Alert**
+
+- Kanalpunkte → „Bei Einlösung“: Je Belohnung lässt sich eine Datei hochladen, die der Alert mit dem Text abspielt: Bild oder GIF (PNG, JPG, GIF, WebP, bis 5 MB), Ton (MP3, OGG, WAV, bis 5 MB) oder Video mit Ton (WebM oder MP4 mit H.264, bis 10 MB). Videos und Töne laufen bis zum Ende (höchstens 60 Sekunden). Ein Test-Knopf je Belohnung zeigt den Alert mit gespeicherter Einstellung und Datei.
+- Dateien werden nur am Inhalt erkannt (nicht am Namen); SVG, HTML und Skripte sind ausgeschlossen. Sie liegen im Datenordner unter alert-media und sind nicht in der Sicherung der Einstellungen enthalten. Beim Löschen einer Belohnung wird ihre Datei mit entfernt.
+- Das Alert-Overlay zeigt ein Bild oder Video über der Textkarte. Für Ton in OBS bei der Browserquelle „Audio über OBS steuern“ einschalten. Empfohlene Größe der Browserquelle mit Bild oder Video: 1000 × 760 (nur Text weiter 1000 × 220). Lange Texte werden nicht mehr abgeschnitten.
+
 ## 9.38.1 – 2026-12-19
 
 **Kanalpunkte: Alert-Overlay und Aufgabenliste**

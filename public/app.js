@@ -8814,8 +8814,8 @@ async function updateAck(version,endMaintenance){
 }
 
 // 9.38.0: Kanalpunkte (Live-Zentrale). Belohnungen anlegen, ändern, ein-/ausschalten und löschen; von Hand bei Twitch angelegte nur anzeigen.
-async function chRewardPost(url,body,okText){
-  try{const j=await faRequest(url,{method:"POST",body:JSON.stringify(body||{})});if(okText)showToast(okText,"success");return j;}
+async function chRewardPost(url,body,okText,method="POST"){
+  try{const j=await faRequest(url,method==="POST"?{method,body:JSON.stringify(body||{})}:{method});if(okText)showToast(okText,"success");return j;}
   catch(err){showToast(err.message,"error");return null;}
 }
 function chRewardStatusText(r){return !r.enabled?"aus":r.paused?"pausiert":!r.inStock?"ausverkauft":"aktiv";}
@@ -8882,20 +8882,29 @@ function rwTasksInner(act,canEdit){
     <p class="hint">„Erledigt“ meldet die Einlösung bei Twitch als erfüllt. „Ablehnen“ meldet sie als abgelehnt, Twitch erstattet dem Zuschauer die Punkte zurück. Der Abgleich holt Einlösungen nach, die kamen, als das Control Center nicht lief, und schließt solche, die du bei Twitch schon bearbeitet hast.</p>
     ${fin.length?`<details><summary>Zuletzt bearbeitet (${fin.length})</summary><table><thead><tr><th>Zeit</th><th>Zuschauer</th><th>Belohnung</th><th>Ergebnis</th></tr></thead><tbody>${done}</tbody></table></details>`:""}`;
 }
-function rwActionCards(mine,act,canEdit,overlayWarn){
+const RW_MEDIA_ACCEPT="image/png,image/jpeg,image/gif,image/webp,video/webm,video/mp4,audio/mpeg,audio/ogg,audio/wav";
+const RW_MEDIA_KIND={image:"Bild",video:"Video",audio:"Ton"};
+function rwMediaCell(u,canEdit,id){
+  const m=u.media,size=m?`${(m.bytes/1048576).toFixed(1).replace(".",",")} MB`:"";
+  return `${m?`<div>${esc(RW_MEDIA_KIND[m.kind]||"Datei")}: <strong>${esc(m.name||"Datei")}</strong> <span class="hint">(${esc(size)})</span></div>`:`<div class="hint">keine Datei</div>`}
+    ${canEdit?`<div class="row wrap"><input type="file" data-rw-media="${esc(id)}" accept="${RW_MEDIA_ACCEPT}" aria-label="Datei für den Alert wählen">${m?`<button class="secondary" data-rw-mediaclear="${esc(id)}">Datei entfernen</button>`:""}</div>`:""}`;
+}
+function rwActionCards(mine,act,canEdit){
   if(!act)return `<div class="card"><h3>Einlösungen</h3><p class="hint">Die Einstellungen für Einlösungen konnten nicht geladen werden.</p></div>`;
   const rule=id=>act.rules[id]||act.defaultRule;
   const rows=mine.map(r=>{const u=rule(r.id);return `<tr data-rw-rule="${esc(r.id)}"><td><strong>${esc(r.title)}</strong>${u.task&&r.skipQueue?`<div class="hint">„Sofort als erledigt markieren“ ist an: Twitch führt die Einlösung dann nicht offen, eine Aufgabe entsteht nicht.</div>`:""}</td>
     <td><label class="checkline"><input type="checkbox" data-rwr="alert" ${u.alert?"checked":""} ${canEdit?"":"disabled"}> Alert</label></td>
     <td><label class="checkline"><input type="checkbox" data-rwr="task" ${u.task?"checked":""} ${canEdit?"":"disabled"}> Aufgabe</label></td>
     <td><input data-rwr="text" maxlength="80" placeholder="{user} hat „{reward}“ eingelöst" value="${esc(u.text||"")}" ${canEdit?"":"disabled"}></td>
-    <td>${canEdit?`<button class="secondary" data-rw-rulesave="${esc(r.id)}">Speichern</button>`:""}</td></tr>`;}).join("");
+    <td data-rw-mediacell="${esc(r.id)}">${rwMediaCell(u,canEdit,r.id)}</td>
+    <td>${canEdit?`<div class="row wrap"><button class="secondary" data-rw-rulesave="${esc(r.id)}">Speichern</button><button class="secondary" data-rw-ruletest="${esc(r.id)}" title="Zeigt den Alert dieser Belohnung mit der gespeicherten Einstellung und Datei">Test</button></div>`:""}</td></tr>`;}).join("");
   return `<div class="card"><h3>Bei Einlösung</h3>
-      ${mine.length?`<table><thead><tr><th>Belohnung</th><th></th><th></th><th>Text im Alert (optional)</th><th></th></tr></thead><tbody>${rows}</tbody></table>`:`<p class="hint">Sobald du eine Belohnung angelegt hast, stellst du hier ein, was bei einer Einlösung passiert.</p>`}
-      <p class="hint"><strong>Alert</strong> blendet eine Meldung im OBS-Overlay ein. <strong>Aufgabe</strong> legt einen Eintrag in die Liste unten; dort meldest du die Einlösung bei Twitch als erledigt oder lehnst sie ab (nur möglich, wenn bei der Belohnung „Sofort als erledigt markieren“ aus ist). Im Text kannst du <code>{user}</code>, <code>{reward}</code> und <code>{cost}</code> verwenden. Ohne gespeicherte Einstellung zeigt eine Belohnung nur den Alert. Die Eingabe des Zuschauers wird nicht gespeichert und nicht angezeigt.</p></div>
+      ${mine.length?`<table><thead><tr><th>Belohnung</th><th></th><th></th><th>Text im Alert (optional)</th><th>Bild, Video oder Ton</th><th></th></tr></thead><tbody>${rows}</tbody></table>`:`<p class="hint">Sobald du eine Belohnung angelegt hast, stellst du hier ein, was bei einer Einlösung passiert.</p>`}
+      <p class="hint"><strong>Alert</strong> blendet eine Meldung im OBS-Overlay ein. <strong>Aufgabe</strong> legt einen Eintrag in die Liste unten; dort meldest du die Einlösung bei Twitch als erledigt oder lehnst sie ab (nur möglich, wenn bei der Belohnung „Sofort als erledigt markieren“ aus ist). Im Text kannst du <code>{user}</code>, <code>{reward}</code> und <code>{cost}</code> verwenden. Ohne gespeicherte Einstellung zeigt eine Belohnung nur den Alert. Die Eingabe des Zuschauers wird nicht gespeichert und nicht angezeigt.</p>
+      <p class="hint"><strong>Datei:</strong> Bild (PNG, JPG, GIF, WebP, bis 5 MB) und Ton (MP3, OGG, WAV, bis 5 MB) und Video (WebM oder MP4 mit H.264, bis 10 MB). Videos und Töne laufen bis zum Ende (höchstens 60 Sekunden). Die Datei wird sofort hochgeladen, die Einstellungen daneben brauchen weiter „Speichern“. Dateien liegen im Datenordner (<code>alert-media</code>) und sind nicht in der Sicherung der Einstellungen enthalten.</p></div>
     <div class="card" id="rwTasksCard">${rwTasksInner(act,canEdit)}</div>
     <div class="card"><h3>Alert-Overlay (OBS)</h3><p><code>${esc(act.overlayUrl||"/rewards/overlay")}</code></p>
-      <p class="hint">Als Browserquelle in OBS einfügen (empfohlen 1000 × 220, transparenter Hintergrund). Meldungen laufen nacheinander.</p>
+      <p class="hint">Als Browserquelle in OBS einfügen, Hintergrund transparent. Größe nur Text: 1000 × 220; mit Bild oder Video: 1000 × 760. Für den Ton in OBS bei der Browserquelle „Audio über OBS steuern“ einschalten (sonst bleibt es stumm). Meldungen laufen nacheinander.</p>
       <div class="row wrap"><label>Anzeigedauer in Sekunden (5 bis 20)<input id="rwDuration" type="number" min="5" max="20" step="1" value="${esc(act.config?.durationSeconds||8)}" ${canEdit?"":"disabled"}></label>
       ${canEdit?`<button class="secondary" id="rwDurationSave">Speichern</button><button class="secondary" id="rwAlertTest">Test-Alert senden</button>`:""}</div></div>`;
 }
@@ -8919,6 +8928,29 @@ function bindRewardActions(root,act,canEdit){
     const j=await chRewardPost("/api/rewards/rule",{rewardId:el.dataset.rwRulesave,alert:g("alert").checked,task:g("task").checked,text:g("text").value},"Einstellung gespeichert.");
     if(j){Object.assign(act,j);}
   }));
+  const bindMedia=tr=>{
+    const id=tr.dataset.rwRule,cell=tr.querySelector("[data-rw-mediacell]");
+    const redraw=()=>{cell.innerHTML=rwMediaCell((act.rules||{})[id]||act.defaultRule,canEdit,id);bindMedia(tr);};
+    cell.querySelector("[data-rw-media]")?.addEventListener("change",async ev=>{
+      const f=ev.target.files?.[0];if(!f)return;
+      const limit=f.type.startsWith("video/")?10:5;
+      if(f.size>limit*1048576){showToast(`Die Datei ist größer als ${limit} MB.`,"error");ev.target.value="";return;}
+      ev.target.disabled=true;
+      try{
+        const r=await fetch(`/api/rewards/media/${encodeURIComponent(id)}`,{method:"PUT",headers:{"Content-Type":f.type||"application/octet-stream","X-File-Name":encodeURIComponent(f.name.slice(0,60))},body:f});
+        const j=await r.json().catch(()=>({}));
+        if(!r.ok)throw new Error(j.error||`Fehler ${r.status}`);
+        Object.assign(act,j);showToast("Datei gespeichert.","success");
+      }catch(e){showToast(e.message,"error");}
+      redraw();
+    });
+    cell.querySelector("[data-rw-mediaclear]")?.addEventListener("click",async()=>{
+      const j=await chRewardPost(`/api/rewards/media/${encodeURIComponent(id)}`,{},"Datei entfernt.","DELETE");
+      if(j){Object.assign(act,j);redraw();}
+    });
+  };
+  root.querySelectorAll("tr[data-rw-rule]").forEach(bindMedia);
+  root.querySelectorAll("[data-rw-ruletest]").forEach(el=>el.addEventListener("click",()=>chRewardPost("/api/rewards/alert-test",{rewardId:el.dataset.rwRuletest},"Test-Alert gesendet.")));
   $("rwDurationSave")?.addEventListener("click",async()=>{const j=await chRewardPost("/api/rewards/alert-config",{durationSeconds:Number($("rwDuration").value)},"Anzeigedauer gespeichert.");if(j)Object.assign(act,j);});
   $("rwAlertTest")?.addEventListener("click",()=>chRewardPost("/api/rewards/alert-test",{},"Test-Alert gesendet."));
   if(window.__rwTimer)clearInterval(window.__rwTimer);
